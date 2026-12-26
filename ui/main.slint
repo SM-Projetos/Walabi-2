@@ -284,6 +284,7 @@ export component MainWindow inherits Window {
     callback engine-expand(int, string);
     callback engine-collapse(int);
     callback download-requested(string);
+    callback favorite-requested(string);
     callback minimize-window();
     callback maximize-window();
     callback close-window();
@@ -850,7 +851,7 @@ export component MainWindow inherits Window {
                             }
 
                             touch-favorite := TouchArea {
-                                clicked => { }
+                                clicked => { root.favorite-requested(root.expanded-id); }
                             }
                         }
                     }

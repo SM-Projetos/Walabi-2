@@ -8,11 +8,13 @@ include!(concat!(env!("OUT_DIR"), "/main.rs"));
 
 use walabi::core::models::SearchFilters;
 use walabi::core::search::{available_engines, search_all};
+use walabi::core::database;
 use walabi::core::download;
 
 fn main() {
     let runtime = Runtime::new().expect("falha ao criar runtime Tokio");
     runtime.block_on(async {
+        let _ = database::init_db();
         let window = MainWindow::new().unwrap();
 
         let weak_min = window.as_weak();
@@ -150,6 +152,17 @@ fn main() {
                     }
                 }
                 let _ = weak;
+            });
+        });
+
+
+        // Conectar callback de favoritar
+        let weak_fav = window.as_weak();
+        window.on_favorite_requested(move |id: SharedString| {
+            let _ = weak_fav.clone();
+            let image_id = id.to_string();
+            tokio::spawn(async move {
+                let _ = database::add_favorite(&image_id);
             });
         });
 
