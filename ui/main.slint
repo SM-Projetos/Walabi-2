@@ -1,5 +1,6 @@
 // Interface principal do Walabi — pesquisa e organização de imagens.
-// Tema escuro, duas colunas (Yandex / Bing), rolagem independente,
+// Tema escuro, janela sem moldura do sistema, borda customizada (estilo Gamefic),
+// duas colunas (Yandex / Bing), rolagem independente,
 // expansão de imagem dentro da coluna.
 
 import { ScrollView } from "std-widgets.slint";
@@ -29,6 +30,7 @@ component btn-nav inherits Rectangle {
     }
 
     height: 44px;
+    border-radius: 10px;
     background: touch.has-hover && !root.active ? Theme.card-hover : #00000000;
     animate background { duration: 150ms; }
 
@@ -55,13 +57,122 @@ component btn-nav inherits Rectangle {
     }
 }
 
+// Barra de título customizada (janela sem moldura do sistema)
+component title-bar inherits Rectangle {
+    callback minimize-requested();
+    callback maximize-requested();
+    callback close-requested();
+
+    height: 42px;
+    background: Theme.panel;
+
+    WindowMoveArea {
+        TouchArea {
+            double-clicked => { root.maximize-requested(); }
+        }
+    }
+
+    Text {
+        text: "Walabi";
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 700;
+        width: parent.width;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        x: parent.width - 150px;
+        y: (parent.height - 30px) / 2;
+        width: 146px;
+        height: 30px;
+
+        HorizontalLayout {
+            spacing: 6px;
+
+            Rectangle {
+                width: 44px;
+                height: 30px;
+                border-radius: 6px;
+
+                touch-min := TouchArea {
+                    clicked => { root.minimize-requested(); }
+                }
+
+                background: touch-min.has-hover ? Theme.card-hover : #00000000;
+
+                Text {
+                    text: "–";
+                    color: Theme.text;
+                    font-size: 16px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 44px;
+                height: 30px;
+                border-radius: 6px;
+
+                touch-max := TouchArea {
+                    clicked => { root.maximize-requested(); }
+                }
+
+                background: touch-max.has-hover ? Theme.card-hover : #00000000;
+
+                Text {
+                    text: "□";
+                    color: Theme.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 44px;
+                height: 30px;
+                border-radius: 6px;
+
+                touch-close := TouchArea {
+                    clicked => { root.close-requested(); }
+                }
+
+                background: touch-close.has-hover ? #b83a48 : #00000000;
+
+                Text {
+                    text: "✕";
+                    color: #ffffff;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Walabi - Pesquisa de Imagens";
+    no-frame: true;
+    resize-border-width: 5px;
     preferred-width: 1920px;
     preferred-height: 1080px;
     min-width: 1024px;
     min-height: 720px;
-    background: Theme.bg;
+    background: transparent;
 
     in-out property <string> search-query: "";
     in-out property <bool> sidebar-collapsed: false;
@@ -76,6 +187,9 @@ export component MainWindow inherits Window {
     callback search(string);
     callback engine-expand(int, string);
     callback engine-collapse(int);
+    callback minimize-window();
+    callback maximize-window();
+    callback close-window();
 
     pure function sidebar-label() -> string {
         if root.sidebar-collapsed { return "W"; }
@@ -92,517 +206,547 @@ export component MainWindow inherits Window {
         return "◀";
     }
 
-    // ---------- Barra lateral ----------
-    sidebar := Rectangle {
-        width: root.sidebar-collapsed ? 64px : root.sidebar-width;
-        height: parent.height;
-        background: Theme.panel;
+    // Contêiner com cantos arredondados: com a janela sem moldura e fundo
+    // transparente, todo o conteúdo fica dentro deste retângulo com clip,
+    // conferindo cantos arredondados à janela.
+    shape := Rectangle {
+        border-radius: 18px;
         clip: true;
-        animate width { duration: 200ms; }
 
         VerticalLayout {
-            padding-top: 12px;
-            spacing: 8px;
-
-            Rectangle {
-                width: parent.width;
-                height: 60px;
-                padding-left: root.sidebar-collapsed ? 16px : 24px;
-                padding-right: 12px;
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Text {
-                        text: root.sidebar-label();
-                        color: Theme.accent-yandex;
-                        font-size: root.sidebar-label-font-size();
-                        font-weight: 700;
-                    }
-                }
-            }
-
-            Rectangle {
-                width: parent.width;
-                height: 1px;
-                background: Theme.border;
-            }
-
-            btn-nav {
-                sidebar-collapsed: root.sidebar-collapsed;
-                label: "Pesquisar";
-                icon: "P";
-                active: true;
-                width: parent.width;
-                clicked => { }
-            }
-            btn-nav {
-                sidebar-collapsed: root.sidebar-collapsed;
-                label: "Favoritos";
-                icon: "F";
-                active: false;
-                width: parent.width;
-                clicked => { }
-            }
-            btn-nav {
-                sidebar-collapsed: root.sidebar-collapsed;
-                label: "Coleções";
-                icon: "C";
-                active: false;
-                width: parent.width;
-                clicked => { }
-            }
-            btn-nav {
-                sidebar-collapsed: root.sidebar-collapsed;
-                label: "Histórico";
-                icon: "H";
-                active: false;
-                width: parent.width;
-                clicked => { }
-            }
-            btn-nav {
-                sidebar-collapsed: root.sidebar-collapsed;
-                label: "Configurações";
-                icon: "S";
-                active: false;
-                width: parent.width;
-                clicked => { }
-            }
-
-            Rectangle {
-                vertical-stretch: 1;
-            }
-
-            Rectangle {
-                width: parent.width;
-                height: 44px;
-                padding-left: root.sidebar-collapsed ? 16px : 24px;
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Text {
-                        text: root.sidebar-toggle-label();
-                        color: Theme.text-muted;
-                        font-size: 16px;
-                    }
-                }
-
-                touch-sidebar := TouchArea {
-                    clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
-                }
-            }
-        }
-    }
-
-    splitter := Rectangle {
-        x: root.sidebar-collapsed ? 64px : root.sidebar-width;
-        y: 0px;
-        width: 4px;
-        height: parent.height;
-        background: #00000000;
-
-        touch-splitter := TouchArea {
-            clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
-        }
-    }
-
-    // ---------- Área principal ----------
-    main-area := Rectangle {
-        x: root.sidebar-collapsed ? 64px : root.sidebar-width;
-        width: parent.width - (root.sidebar-collapsed ? 64px : root.sidebar-width) - 4px;
-        height: parent.height;
-        background: Theme.bg;
-        animate x, width { duration: 200ms; }
-
-        VerticalLayout {
+            width: 100%;
+            height: 100%;
             spacing: 0px;
 
-            // Barra de pesquisa
-            search-bar := Rectangle {
-                width: parent.width;
-                height: 64px;
-                background: Theme.panel;
-                padding-left: 24px;
-                padding-right: 24px;
-                padding-top: 12px;
-                padding-bottom: 12px;
+            title-bar := title-bar {
+                minimize-requested => { root.minimize-window(); }
+                maximize-requested => { root.maximize-window(); }
+                close-requested => { root.close-window(); }
+            }
 
-                HorizontalLayout {
-                    spacing: 12px;
-                    alignment: center;
+            // ---------- Conteúdo abaixo da barra de título ----------
+            content := Rectangle {
+                width: 100%;
+                height: 100%;
+                background: Theme.bg;
 
-                    search-wrapper := Rectangle {
-                        horizontal-stretch: 1;
-                        padding: 1px;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                // Barra lateral
+                sidebar := Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: root.sidebar-collapsed ? 64px : root.sidebar-width;
+                        height: parent.height;
+                        background: Theme.panel;
+                        clip: true;
+                        animate width { duration: 200ms; }
+
+                        VerticalLayout {
+                            padding-top: 12px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 60px;
+                                padding-left: root.sidebar-collapsed ? 16px : 24px;
+                                padding-right: 12px;
+
+                                VerticalLayout {
+                                    alignment: center;
+
+                                    Text {
+                                        text: root.sidebar-label();
+                                        color: Theme.accent-yandex;
+                                        font-size: root.sidebar-label-font-size();
+                                        font-weight: 700;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
+                            btn-nav {
+                                sidebar-collapsed: root.sidebar-collapsed;
+                                label: "Pesquisar";
+                                icon: "P";
+                                active: true;
+                                width: parent.width;
+                                clicked => { }
+                            }
+                            btn-nav {
+                                sidebar-collapsed: root.sidebar-collapsed;
+                                label: "Favoritos";
+                                icon: "F";
+                                active: false;
+                                width: parent.width;
+                                clicked => { }
+                            }
+                            btn-nav {
+                                sidebar-collapsed: root.sidebar-collapsed;
+                                label: "Coleções";
+                                icon: "C";
+                                active: false;
+                                width: parent.width;
+                                clicked => { }
+                            }
+                            btn-nav {
+                                sidebar-collapsed: root.sidebar-collapsed;
+                                label: "Histórico";
+                                icon: "H";
+                                active: false;
+                                width: parent.width;
+                                clicked => { }
+                            }
+                            btn-nav {
+                                sidebar-collapsed: root.sidebar-collapsed;
+                                label: "Configurações";
+                                icon: "S";
+                                active: false;
+                                width: parent.width;
+                                clicked => { }
+                            }
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                            }
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 44px;
+                                padding-left: root.sidebar-collapsed ? 16px : 24px;
+
+                                VerticalLayout {
+                                    alignment: center;
+
+                                    Text {
+                                        text: root.sidebar-toggle-label();
+                                        color: Theme.text-muted;
+                                        font-size: 16px;
+                                    }
+                                }
+
+                                touch-sidebar := TouchArea {
+                                    clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
+                                }
+                            }
+                        }
+                    }
+
+                    splitter := Rectangle {
+                        x: root.sidebar-collapsed ? 64px : root.sidebar-width;
+                        y: 0px;
+                        width: 4px;
+                        height: parent.height;
+                        background: #00000000;
+
+                        touch-splitter := TouchArea {
+                            clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
+                        }
+                    }
+
+                    // ---------- Área principal ----------
+                    main-area := Rectangle {
+                        x: root.sidebar-collapsed ? 64px : root.sidebar-width;
+                        y: 0px;
+                        width: parent.width - (root.sidebar-collapsed ? 64px : root.sidebar-width) - 4px;
+                        height: parent.height;
                         background: Theme.bg;
+                        animate x, width { duration: 200ms; }
 
-                        TextInput {
-                            width: parent.width;
-                            height: 40px;
-                            padding: 10px;
-                            text <=> root.search-query;
-                            color: Theme.text;
-                            font-size: 16px;
-                        }
-                    }
+                        VerticalLayout {
+                            spacing: 0px;
 
-                    search-button := Rectangle {
-                        width: 100px;
-                        height: 40px;
-                        padding-left: 20px;
-                        padding-right: 20px;
-                        background: Theme.accent-yandex;
-                        border-radius: 8px;
+                            // Barra de pesquisa
+                            search-bar := Rectangle {
+                                width: parent.width;
+                                height: 64px;
+                                background: Theme.panel;
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
 
-                        Text {
-                            text: "Pesquisar";
-                            color: #000000;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: center;
 
-                        touch-search := TouchArea {
-                            clicked => { root.search(root.search-query); }
+                                    search-wrapper := Rectangle {
+                                        horizontal-stretch: 1;
+                                        padding: 1px;
+                                        border-radius: 8px;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        background: Theme.bg;
+
+                                        TextInput {
+                                            width: parent.width;
+                                            height: 40px;
+                                            padding: 10px;
+                                            text <=> root.search-query;
+                                            color: Theme.text;
+                                            font-size: 16px;
+                                        }
+                                    }
+
+                                    search-button := Rectangle {
+                                        width: 100px;
+                                        height: 40px;
+                                        padding-left: 20px;
+                                        padding-right: 20px;
+                                        background: Theme.accent-yandex;
+                                        border-radius: 8px;
+
+                                        Text {
+                                            text: "Pesquisar";
+                                            color: #000000;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        touch-search := TouchArea {
+                                            clicked => { root.search(root.search-query); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
+                            // Duas colunas
+                            columns := HorizontalLayout {
+                                width: parent.width;
+                                height: parent.height - 64px - 1px;
+                                spacing: 0px;
+
+                                // Coluna Yandex
+                                engine-column := Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: parent.height;
+                                    background: Theme.bg;
+
+                                    VerticalLayout {
+                                        spacing: 0px;
+
+                                        header-yandex := Rectangle {
+                                            height: 44px;
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            background: Theme.panel;
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: center;
+
+                                                dot-yandex := Rectangle {
+                                                    width: 10px;
+                                                    height: 10px;
+                                                    border-radius: 5px;
+                                                    background: Theme.accent-yandex;
+                                                }
+
+                                                Text {
+                                                    text: "Yandex Images";
+                                                    color: Theme.text;
+                                                    font-size: 16px;
+                                                    font-weight: 700;
+                                                }
+
+                                                Rectangle {
+                                                    vertical-stretch: 1;
+                                                }
+
+                                                if root.yandex-loading: Text {
+                                                    text: "Pesquisando…";
+                                                    color: Theme.accent-yandex;
+                                                    font-size: 13px;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            horizontal-stretch: 1;
+                                            background: Theme.border;
+                                        }
+
+                                        ScrollView {
+                                            horizontal-stretch: 1;
+                                            vertical-stretch: 1;
+                                            padding: 12px;
+
+                                            VerticalLayout {
+                                                spacing: 16px;
+                                                alignment: start;
+
+                                                if root.yandex-loading: Text {
+                                                    text: "Carregando resultados do Yandex…";
+                                                    color: Theme.text-muted;
+                                                    horizontal-alignment: center;
+                                                    padding: 20px;
+                                                }
+
+                                                placeholder-yandex := Rectangle {
+                                                    visible: !root.yandex-loading && root.yandex-count == 0;
+                                                    height: 200px;
+                                                    horizontal-stretch: 1;
+
+                                                    Text {
+                                                        text: "Nenhum resultado no Yandex.";
+                                                        color: Theme.text-muted;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                separator := Rectangle {
+                                    width: 1px;
+                                    height: parent.height;
+                                    background: Theme.border;
+                                }
+
+                                // Coluna Bing
+                                engine-column-bing := Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: parent.height;
+                                    background: Theme.bg;
+
+                                    VerticalLayout {
+                                        spacing: 0px;
+
+                                        header-bing := Rectangle {
+                                            height: 44px;
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            background: Theme.panel;
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: center;
+
+                                                dot-bing := Rectangle {
+                                                    width: 10px;
+                                                    height: 10px;
+                                                    border-radius: 5px;
+                                                    background: Theme.accent-bing;
+                                                }
+
+                                                Text {
+                                                    text: "Bing Images";
+                                                    color: Theme.text;
+                                                    font-size: 16px;
+                                                    font-weight: 700;
+                                                }
+
+                                                Rectangle {
+                                                    vertical-stretch: 1;
+                                                }
+
+                                                if root.bing-loading: Text {
+                                                    text: "Pesquisando…";
+                                                    color: Theme.accent-bing;
+                                                    font-size: 13px;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            horizontal-stretch: 1;
+                                            background: Theme.border;
+                                        }
+
+                                        ScrollView {
+                                            horizontal-stretch: 1;
+                                            vertical-stretch: 1;
+                                            padding: 12px;
+
+                                            VerticalLayout {
+                                                spacing: 16px;
+                                                alignment: start;
+
+                                                if root.bing-loading: Text {
+                                                    text: "Carregando resultados do Bing…";
+                                                    color: Theme.text-muted;
+                                                    horizontal-alignment: center;
+                                                    padding: 20px;
+                                                }
+
+                                                placeholder-bing := Rectangle {
+                                                    visible: !root.bing-loading && root.bing-count == 0;
+                                                    height: 200px;
+                                                    horizontal-stretch: 1;
+
+                                                    Text {
+                                                        text: "Nenhum resultado no Bing.";
+                                                        color: Theme.text-muted;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Rectangle {
-                width: parent.width;
-                height: 1px;
-                background: Theme.border;
-            }
-
-            // Duas colunas
-            columns := HorizontalLayout {
-                width: parent.width;
+            // Expansão de imagem (Yandex)
+            expansion-yandex := Rectangle {
+                visible: root.active-engine-expanded == 0;
+                x: root.sidebar-collapsed ? 64px : root.sidebar-width;
+                width: 400px;
                 height: parent.height - 64px - 1px;
-                spacing: 0px;
-
-                // Coluna Yandex
-                engine-column := Rectangle {
-                    horizontal-stretch: 1;
-                    height: parent.height;
-                    background: Theme.bg;
-
-                    VerticalLayout {
-                        spacing: 0px;
-
-                        header-yandex := Rectangle {
-                            height: 44px;
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            background: Theme.panel;
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: center;
-
-                                dot-yandex := Rectangle {
-                                    width: 10px;
-                                    height: 10px;
-                                    border-radius: 5px;
-                                    background: Theme.accent-yandex;
-                                }
-
-                                Text {
-                                    text: "Yandex Images";
-                                    color: Theme.text;
-                                    font-size: 16px;
-                                    font-weight: 700;
-                                }
-
-                                Rectangle {
-                                    vertical-stretch: 1;
-                                }
-
-                                if root.yandex-loading: Text {
-                                    text: "Pesquisando…";
-                                    color: Theme.accent-yandex;
-                                    font-size: 13px;
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 1px;
-                            horizontal-stretch: 1;
-                            background: Theme.border;
-                        }
-
-                        ScrollView {
-                            horizontal-stretch: 1;
-                            vertical-stretch: 1;
-                            padding: 12px;
-
-                            VerticalLayout {
-                                spacing: 16px;
-                                alignment: start;
-
-                                if root.yandex-loading: Text {
-                                    text: "Carregando resultados do Yandex…";
-                                    color: Theme.text-muted;
-                                    horizontal-alignment: center;
-                                    padding: 20px;
-                                }
-
-                                placeholder-yandex := Rectangle {
-                                    visible: !root.yandex-loading && root.yandex-count == 0;
-                                    height: 200px;
-                                    horizontal-stretch: 1;
-
-                                    Text {
-                                        text: "Nenhum resultado no Yandex.";
-                                        color: Theme.text-muted;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                separator := Rectangle {
-                    width: 1px;
-                    height: parent.height;
-                    background: Theme.border;
-                }
-
-                // Coluna Bing
-                engine-column-bing := Rectangle {
-                    horizontal-stretch: 1;
-                    height: parent.height;
-                    background: Theme.bg;
-
-                    VerticalLayout {
-                        spacing: 0px;
-
-                        header-bing := Rectangle {
-                            height: 44px;
-                            padding-left: 16px;
-                            padding-right: 16px;
-                            background: Theme.panel;
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: center;
-
-                                dot-bing := Rectangle {
-                                    width: 10px;
-                                    height: 10px;
-                                    border-radius: 5px;
-                                    background: Theme.accent-bing;
-                                }
-
-                                Text {
-                                    text: "Bing Images";
-                                    color: Theme.text;
-                                    font-size: 16px;
-                                    font-weight: 700;
-                                }
-
-                                Rectangle {
-                                    vertical-stretch: 1;
-                                }
-
-                                if root.bing-loading: Text {
-                                    text: "Pesquisando…";
-                                    color: Theme.accent-bing;
-                                    font-size: 13px;
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 1px;
-                            horizontal-stretch: 1;
-                            background: Theme.border;
-                        }
-
-                        ScrollView {
-                            horizontal-stretch: 1;
-                            vertical-stretch: 1;
-                            padding: 12px;
-
-                            VerticalLayout {
-                                spacing: 16px;
-                                alignment: start;
-
-                                if root.bing-loading: Text {
-                                    text: "Carregando resultados do Bing…";
-                                    color: Theme.text-muted;
-                                    horizontal-alignment: center;
-                                    padding: 20px;
-                                }
-
-                                placeholder-bing := Rectangle {
-                                    visible: !root.bing-loading && root.bing-count == 0;
-                                    height: 200px;
-                                    horizontal-stretch: 1;
-
-                                    Text {
-                                        text: "Nenhum resultado no Bing.";
-                                        color: Theme.text-muted;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Expansão de imagem (Yandex)
-    expansion-yandex := Rectangle {
-        visible: root.active-engine-expanded == 0;
-        x: root.sidebar-collapsed ? 64px : root.sidebar-width;
-        width: 400px;
-        height: parent.height - 64px - 1px;
-        background: #00000000;
-        clip: true;
-        animate opacity { duration: 200ms; }
-
-        VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
-            alignment: start;
-
-            Text {
-                text: "Visualização ampliada — Yandex";
-                color: Theme.text;
-                font-size: 14px;
-                font-weight: 600;
-            }
-
-            Image {
-                width: parent.width;
-                height: 300px;
-            }
-
-            Rectangle {
-                width: parent.width;
-                height: 1px;
-                background: Theme.border;
-            }
-
-            HorizontalLayout {
-                spacing: 12px;
-
-                action-download := Rectangle {
-                    horizontal-stretch: 1;
-                    height: 36px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Theme.accent-yandex;
-                    background: #00000000;
-
-                    Text {
-                        text: "Download original";
-                        color: Theme.accent-yandex;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    touch-download := TouchArea {
-                        clicked => { }
-                    }
-                }
-
-                action-reverse := Rectangle {
-                    horizontal-stretch: 1;
-                    height: 36px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Theme.accent-yandex;
-                    background: #00000000;
-
-                    Text {
-                        text: "Pesquisa reversa";
-                        color: Theme.accent-yandex;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    touch-reverse := TouchArea {
-                        clicked => { }
-                    }
-                }
-
-                action-copy := Rectangle {
-                    horizontal-stretch: 1;
-                    height: 36px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Theme.accent-yandex;
-                    background: #00000000;
-
-                    Text {
-                        text: "Copiar URL";
-                        color: Theme.accent-yandex;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    touch-copy := TouchArea {
-                        clicked => { }
-                    }
-                }
-
-                action-favorite := Rectangle {
-                    horizontal-stretch: 1;
-                    height: 36px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Theme.accent-yandex;
-                    background: #00000000;
-
-                    Text {
-                        text: "Favoritar";
-                        color: Theme.accent-yandex;
-                        font-size: 13px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    touch-favorite := TouchArea {
-                        clicked => { }
-                    }
-                }
-            }
-
-            touch-close := TouchArea {
-                width: parent.width;
-                height: 40px;
+                background: #00000000;
+                clip: true;
+                animate opacity { duration: 200ms; }
 
                 VerticalLayout {
-                    alignment: center;
+                    padding: 16px;
+                    spacing: 12px;
+                    alignment: start;
 
                     Text {
-                        text: "Fechar expansão (Esc)";
-                        color: Theme.text-muted;
-                        font-size: 13px;
+                        text: "Visualização ampliada — Yandex";
+                        color: Theme.text;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+
+                    Image {
+                        width: parent.width;
+                        height: 300px;
+                    }
+
+                    Rectangle {
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        action-download := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.accent-yandex;
+                            background: #00000000;
+
+                            Text {
+                                text: "Download original";
+                                color: Theme.accent-yandex;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            touch-download := TouchArea {
+                                clicked => { }
+                            }
+                        }
+
+                        action-reverse := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.accent-yandex;
+                            background: #00000000;
+
+                            Text {
+                                text: "Pesquisa reversa";
+                                color: Theme.accent-yandex;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            touch-reverse := TouchArea {
+                                clicked => { }
+                            }
+                        }
+
+                        action-copy := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.accent-yandex;
+                            background: #00000000;
+
+                            Text {
+                                text: "Copiar URL";
+                                color: Theme.accent-yandex;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            touch-copy := TouchArea {
+                                clicked => { }
+                            }
+                        }
+
+                        action-favorite := Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Theme.accent-yandex;
+                            background: #00000000;
+
+                            Text {
+                                text: "Favoritar";
+                                color: Theme.accent-yandex;
+                                font-size: 13px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            touch-favorite := TouchArea {
+                                clicked => { }
+                            }
+                        }
+                    }
+
+                    touch-close := TouchArea {
+                        width: parent.width;
+                        height: 40px;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Text {
+                                text: "Fechar expansão (Esc)";
+                                color: Theme.text-muted;
+                                font-size: 13px;
+                            }
+                        }
+
+                        clicked => { root.engine-collapse(0); }
                     }
                 }
-
-                clicked => { root.engine-collapse(0); }
             }
         }
     }
-}
