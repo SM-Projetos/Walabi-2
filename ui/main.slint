@@ -268,6 +268,11 @@ export component MainWindow inherits Window {
     in-out property <[SearchResult]> yandex-results: [];
     in-out property <[SearchResult]> bing-results: [];
 
+    in-out property <int> expanded-engine: -1;
+    in-out property <image> expanded-thumbnail;
+    in-out property <string> expanded-title: "";
+    in-out property <string> expanded-id: "";
+
     in-out property <bool> yandex-loading: false;
     in-out property <bool> bing-loading: false;
     in-out property <int> yandex-count: 0;
@@ -587,6 +592,12 @@ export component MainWindow inherits Window {
                                                     thumbnail: item.thumbnail;
                                                     title: item.title;
                                                     engine-color: Theme.accent-yandex;
+                                                    image-clicked => {
+                                                        root.expanded-engine = 0;
+                                                        root.expanded-thumbnail = item.thumbnail;
+                                                        root.expanded-title = item.title;
+                                                        root.expanded-id = item.id;
+                                                    }
                                                 }
 
                                                 placeholder-yandex := Rectangle {
@@ -684,6 +695,12 @@ export component MainWindow inherits Window {
                                                     thumbnail: item.thumbnail;
                                                     title: item.title;
                                                     engine-color: Theme.accent-bing;
+                                                    image-clicked => {
+                                                        root.expanded-engine = 1;
+                                                        root.expanded-thumbnail = item.thumbnail;
+                                                        root.expanded-title = item.title;
+                                                        root.expanded-id = item.id;
+                                                    }
                                                 }
 
                                                 placeholder-bing := Rectangle {
@@ -710,7 +727,7 @@ export component MainWindow inherits Window {
 
             // Expansão de imagem (Yandex)
             expansion-yandex := Rectangle {
-                visible: root.active-engine-expanded == 0;
+                visible: root.expanded-engine == 0;
                 x: root.sidebar-collapsed ? 64px : root.sidebar-width;
                 width: 400px;
                 height: parent.height - 64px - 1px;
@@ -847,7 +864,7 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        clicked => { root.engine-collapse(0); }
+                        clicked => { root.expanded-engine = -1; }
                     }
                 }
             }
