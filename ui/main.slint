@@ -17,6 +17,14 @@ export global Theme {
     in-out property <color> border: #333333;
 }
 
+
+struct SearchResult {
+    id: string,
+    thumbnail-url: string,
+    title: string,
+    engine-color: color,
+}
+
 component btn-nav inherits Rectangle {
     in property <string> label;
     in property <string> icon;
@@ -164,6 +172,92 @@ component title-bar inherits Rectangle {
     }
 }
 
+
+// ---------- Componente de card de miniatura ----------
+component card-thumb inherits Rectangle {
+    in property <string> image-id;
+    in property <string> thumbnail-url;
+    in property <string> title;
+    in property <color> engine-color;
+    callback image-clicked;
+
+    width: 200px;
+    height: 260px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.card;
+    clip: true;
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        width: parent.width;
+        height: 140px;
+        background: Theme.panel;
+
+        Text {
+            text: "IMG";
+            color: Theme.text-muted;
+            font-size: 24px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: 24px;
+        height: 16px;
+        border-radius: 4px;
+        background: root.engine-color;
+    }
+
+    Text {
+        x: 10px;
+        y: parent.height - 42px;
+        width: parent.width - 20px;
+        height: 32px;
+        text: root.title;
+        color: Theme.text;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+
+    touch := TouchArea {
+        clicked => { root.image-clicked(); }
+    }
+}
+
+// ---------- Componente de botão de ação da expansão ----------
+component action-btn inherits Rectangle {
+    in property <string> label;
+    in property <color> accent;
+    callback clicked;
+
+    horizontal-stretch: 1;
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.accent;
+    background: #00000000;
+    animate background { duration: 150ms; }
+
+    Text {
+        text: root.label;
+        color: root.accent;
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Walabi - Pesquisa de Imagens";
     no-frame: true;
@@ -178,6 +272,9 @@ export component MainWindow inherits Window {
     in-out property <bool> sidebar-collapsed: false;
     in-out property <length> sidebar-width: 260px;
     in-out property <int> active-engine-expanded: -1;
+
+    in-out property <[SearchResult]> yandex-results: [];
+    in-out property <[SearchResult]> bing-results: [];
 
     in-out property <bool> yandex-loading: false;
     in-out property <bool> bing-loading: false;
@@ -493,6 +590,13 @@ export component MainWindow inherits Window {
                                                     padding: 20px;
                                                 }
 
+                                                for item in root.yandex-results: card-thumb {
+                                                    image-id: item.id;
+                                                    thumbnail-url: item.thumbnail-url;
+                                                    title: item.title;
+                                                    engine-color: Theme.accent-yandex;
+                                                }
+
                                                 placeholder-yandex := Rectangle {
                                                     visible: !root.yandex-loading && root.yandex-count == 0;
                                                     height: 200px;
@@ -581,6 +685,13 @@ export component MainWindow inherits Window {
                                                     color: Theme.text-muted;
                                                     horizontal-alignment: center;
                                                     padding: 20px;
+                                                }
+
+                                                for item in root.bing-results: card-thumb {
+                                                    image-id: item.id;
+                                                    thumbnail-url: item.thumbnail-url;
+                                                    title: item.title;
+                                                    engine-color: Theme.accent-bing;
                                                 }
 
                                                 placeholder-bing := Rectangle {
