@@ -167,6 +167,38 @@ pub fn create_collection(id: &str, name: &str, is_hidden: bool, is_protected: bo
     Ok(())
 }
 
+/// Lista todas as coleções (id, name, is_hidden, is_protected).
+pub fn list_collections() -> Result<Vec<(String, String, bool, bool)>, SearchError> {
+    let conn = sqlite::open(db_path())
+        .map_err(|e| SearchError::Other(format!("{}", e)))?;
+    let mut stmt = conn.prepare("SELECT id, name, is_hidden, is_protected FROM collections ORDER BY name")
+        .map_err(|e| SearchError::Other(format!("{}", e)))?;
+    let mut out = Vec::new();
+    while let Ok(sqlite::State::Row) = stmt.next() {
+        let id: String = stmt.read(0).unwrap_or_default();
+        let name: String = stmt.read(1).unwrap_or_default();
+        let hidden: i64 = stmt.read(2).unwrap_or(0);
+        let protected: i64 = stmt.read(3).unwrap_or(0);
+        out.push((id, name, hidden != 0, protected != 0));
+    }
+    Ok(out)
+}
+
+/// Lista os image_ids de uma coleção.
+pub fn list_collection_items(collection_id: &str) -> Result<Vec<String>, SearchError> {
+    let conn = sqlite::open(db_path())
+        .map_err(|e| SearchError::Other(format!("{}", e)))?;
+    let mut stmt = conn.prepare("SELECT image_id FROM collection_items WHERE collection_id = ?")
+        .map_err(|e| SearchError::Other(format!("{}", e)))?;
+    stmt.bind(1, collection_id).map_err(|e| SearchError::Other(format!("{}", e)))?;
+    let mut out = Vec::new();
+    while let Ok(sqlite::State::Row) = stmt.next() {
+        let id: String = stmt.read(0).unwrap_or_default();
+        out.push(id);
+    }
+    Ok(out)
+}
+
 /// Adiciona uma imagem a uma coleção.
 pub fn add_to_collection(collection_id: &str, image_id: &str) -> Result<(), SearchError> {
     let conn = sqlite::open(db_path())
