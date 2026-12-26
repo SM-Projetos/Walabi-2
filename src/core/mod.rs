@@ -4,4 +4,5 @@ pub mod database;
 pub mod download;
 pub mod models;
 pub mod search;
+pub mod security;
 pub mod search_engine;

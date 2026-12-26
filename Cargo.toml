@@ -19,6 +19,7 @@ argon2 = "0.5"
 thiserror = "1.0"
 select = "0.5"
 urlencoding = "2.1"
+chacha20poly1305 = "0.11.0"
 
 [build-dependencies]
 slint-build = "1.19.1"
