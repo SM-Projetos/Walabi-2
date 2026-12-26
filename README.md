@@ -36,7 +36,7 @@ A pesquisa é feita por meio de requisições HTTP assíncronas e extração de 
 
 | Área | Recursos |
 |------|----------|
-| **Interface** | Tema escuro padrão, janela inicial 1920 × 1080, barra lateral recolhível e ajustável, duas colunas lado a lado |
+| **Interface** | Janela sem moldura do sistema com borda customizada (cantos arredondados, estilo Gamefic), barra de título própria (minimizar/maximizar/fechar), tema escuro padrão, janela inicial 1920 × 1080, barra lateral recolhível e ajustável, duas colunas lado a lado |
 | **Pesquisa** | Barra de pesquisa compartilhada, Enter para executar, pesquisa simultânea em Yandex e Bing, exibição progressiva, estados de carregamento/erro/contador/paginação independentes |
 | **Rolagem** | Cada coluna tem sua própria área de rolagem vertical; rolar uma não afeta a outra |
 | **Resultados** | Grades responsivas de miniaturas, identificação visual por mecanismo (amarelo para Yandex, azul para Bing) |
@@ -51,6 +51,17 @@ A pesquisa é feita por meio de requisições HTTP assíncronas e extração de 
 | **Configurações** | Aparência, pesquisa, downloads, segurança, armazenamento e histórico |
 | **Exportação/Importação** | Formato versionado `.islib`; coleções protegidas permanecem criptografadas na exportação |
 | **Atalhos** | Enter, F5, Alt + ←, Alt + →, Esc, Ctrl + C, Ctrl + S |
+
+---
+
+## 🎨 Identidade visual da janela
+
+O Walabi segue a identidade visual do Gamefic:
+
+- **Janela sem moldura do sistema:** não há barra de título, botões de minimizar/maximizar/fechar nem bordas do sistema operacional. Toda a janela é desenhada pelo próprio aplicativo.
+- **Borda customizada:** container com `border-radius: 18px` e `clip: true`, conferindo cantos arredondados à janela.
+- **Barra de título própria:** com o nome do aplicativo, botões de minimizar, maximizar e fechar com efeito de hover, e área de arraste para mover a janela.
+- **Tema escuro padrão:** cores `#0d0d0d` (fundo), `#161616` (painéis), `#1e1e1e` (cards), com destaques amarelo (`#ffcc00` para Yandex) e azul (`#00a1f1` para Bing).
 
 ---
 
