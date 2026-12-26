@@ -8,6 +8,7 @@ include!(concat!(env!("OUT_DIR"), "/main.rs"));
 
 use walabi::core::models::SearchFilters;
 use walabi::core::search::{available_engines, search_all};
+use walabi::core::download;
 
 fn main() {
     let runtime = Runtime::new().expect("falha ao criar runtime Tokio");
@@ -49,7 +50,7 @@ fn main() {
 
                 let client = reqwest::Client::new();
                 // Armazenar bytes das miniaturas + metadados (Send-safe)
-                struct ItemData { id: String, thumb_bytes: Option<Vec<u8>>, title: String }
+                struct ItemData { id: String, thumb_bytes: Option<Vec<u8>>, title: String, image_url: String }
                 let mut y_data: Vec<ItemData> = Vec::new();
                 let mut b_data: Vec<ItemData> = Vec::new();
                 let mut y_count = 0i32;
@@ -72,6 +73,7 @@ fn main() {
                                 id: r.id,
                                 thumb_bytes,
                                 title: r.title.unwrap_or_default(),
+                                image_url: r.image_url.unwrap_or_default(),
                             };
 
                             if engine_id == "yandex" {
@@ -100,6 +102,7 @@ fn main() {
                                 id: d.id.into(),
                                 thumbnail: img,
                                 title: d.title.into(),
+                                image_url: d.image_url.into(),
                                 engine_color: slint::Color::from_rgb_u8(255, 204, 0),
                             });
                         }
@@ -112,6 +115,7 @@ fn main() {
                                 id: d.id.into(),
                                 thumbnail: img,
                                 title: d.title.into(),
+                                image_url: d.image_url.into(),
                                 engine_color: slint::Color::from_rgb_u8(0, 161, 241),
                             });
                         }
@@ -125,6 +129,27 @@ fn main() {
                         w.set_bing_loading(false);
                     }
                 });
+            });
+        });
+
+
+        // Conectar callback de download
+        let weak_dl = window.as_weak();
+        window.on_download_requested(move |url: SharedString| {
+            let weak = weak_dl.clone();
+            let u = url.to_string();
+            tokio::spawn(async move {
+                let client = reqwest::Client::new();
+                let dir = download::default_download_dir();
+                match download::download_original(&client, &u, &dir).await {
+                    Ok(path) => {
+                        println!("Download concluído: {}", path.display());
+                    }
+                    Err(e) => {
+                        eprintln!("Erro no download: {}", e);
+                    }
+                }
+                let _ = weak;
             });
         });
 

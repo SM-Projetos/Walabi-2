@@ -22,6 +22,7 @@ struct SearchResult {
     id: string,
     thumbnail: image,
     title: string,
+    image-url: string,
     engine-color: color,
 }
 
@@ -272,6 +273,7 @@ export component MainWindow inherits Window {
     in-out property <image> expanded-thumbnail;
     in-out property <string> expanded-title: "";
     in-out property <string> expanded-id: "";
+    in-out property <string> expanded-image-url: "";
 
     in-out property <bool> yandex-loading: false;
     in-out property <bool> bing-loading: false;
@@ -281,6 +283,7 @@ export component MainWindow inherits Window {
     callback search(string);
     callback engine-expand(int, string);
     callback engine-collapse(int);
+    callback download-requested(string);
     callback minimize-window();
     callback maximize-window();
     callback close-window();
@@ -597,6 +600,7 @@ export component MainWindow inherits Window {
                                                         root.expanded-thumbnail = item.thumbnail;
                                                         root.expanded-title = item.title;
                                                         root.expanded-id = item.id;
+                                                        root.expanded-image-url = item.image-url;
                                                     }
                                                 }
 
@@ -700,6 +704,7 @@ export component MainWindow inherits Window {
                                                         root.expanded-thumbnail = item.thumbnail;
                                                         root.expanded-title = item.title;
                                                         root.expanded-id = item.id;
+                                                        root.expanded-image-url = item.image-url;
                                                     }
                                                 }
 
@@ -779,7 +784,7 @@ export component MainWindow inherits Window {
                             }
 
                             touch-download := TouchArea {
-                                clicked => { }
+                                clicked => { root.download-requested(root.expanded-image-url); }
                             }
                         }
 
