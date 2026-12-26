@@ -1,0 +1,419 @@
+//! Implementações dos mecanismos de busca Yandex e Bing.
+//!
+//! Realiza requisições HTTP públicas e extrai resultados via HTML.
+//! Este é o maior risco técnico do projeto: a estabilidade do scraping
+//! depende da estrutura das páginas dos mecanismos, que pode mudar a
+//! qualquer momento.
+
+use crate::core::models::{
+    EngineCapabilities, ImageResult, SearchEngine, SearchError, SearchFilters, SearchResponse,
+};
+use reqwest::Client;
+use select::document::Document;
+use select::predicate::{Class, Name};
+use std::pin::Pin;
+use std::time::Duration;
+
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+type SearchFuture = Pin<
+    Box<dyn std::future::Future<Output = Result<SearchResponse, SearchError>> + Send>,
+>;
+
+/// Constrói um `Client` compartilhado com timeouts e limite de conexões.
+pub fn build_client() -> Result<Client, SearchError> {
+    Ok(Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(10))
+        .pool_max_idle_per_host(5)
+        .build()?)
+}
+
+/// Extrai a URL absoluta a partir de uma possível URL relativa.
+fn normalize_url(base: &str, maybe_url: &str) -> Option<String> {
+    if maybe_url.is_empty() || maybe_url.starts_with("data:") {
+        return None;
+    }
+    let base_url = match url::Url::parse(base) {
+        Ok(u) => u,
+        Err(_) => return None,
+    };
+    if let Ok(u) = url::Url::parse(maybe_url) {
+        return Some(u.to_string());
+    }
+    base_url.join(maybe_url).ok().map(|u| u.to_string())
+}
+
+/// Extrai um campo simples de um objeto JSON miniatura (ex: m:{"murl":"..."}).
+fn extract_json_field(json: &str, field: &str) -> Option<String> {
+    let pattern = format!("\"{}\"", field);
+    let start = json.find(&pattern)?;
+    let start = start + pattern.len();
+    let rest = &json[start..];
+    let colon = rest.find(':')?;
+    let after_colon = rest[colon + 1..].trim_start();
+    if !after_colon.starts_with('"') {
+        return None;
+    }
+    let rest = &after_colon[1..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+/// Mecanismo Yandex Images.
+pub struct YandexEngine {
+    client: Client,
+}
+
+impl YandexEngine {
+    pub fn new() -> Result<Self, SearchError> {
+        Ok(Self { client: build_client()? })
+    }
+
+    const BASE_URL: &'static str = "https://yandex.com/images/search";
+
+    fn build_search_url(&self, query: &str, page: usize, filters: &SearchFilters) -> String {
+        let mut url = format!(
+            "{}?text={}&p={}",
+            Self::BASE_URL,
+            urlencoding::encode(query),
+            page
+        );
+        if let Some(sz) = &filters.size {
+            url.push_str(&format!("&size={}", urlencoding::encode(sz)));
+        }
+        if let Some(color) = &filters.color {
+            url.push_str(&format!("&color={}", urlencoding::encode(color)));
+        }
+        if let Some(safe) = &filters.safe_search {
+            url.push_str(&format!("&safe={}", urlencoding::encode(safe)));
+        }
+        url
+    }
+
+    fn parse_results(&self, html: &str) -> Result<Vec<ImageResult>, SearchError> {
+        let document = Document::from(html);
+        let mut results = Vec::new();
+
+        for node in document.find(Class("serp-item")) {
+            let id = crate::core::models::url_id(&format!("{:?}", node));
+
+            let thumbnail = node
+                .find(Class("serp-item__thumb"))
+                .filter_map(|n| n.attr("src"))
+                .next()
+                .or_else(|| {
+                    node.find(Name("img"))
+                        .filter_map(|n| n.attr("src"))
+                        .next()
+                })
+                .and_then(|s| normalize_url(Self::BASE_URL, s));
+
+            let image_url = node
+                .find(Class("serp-item__link"))
+                .filter_map(|n| n.attr("href"))
+                .next()
+                .or_else(|| {
+                    node.find(Name("a"))
+                        .filter_map(|n| n.attr("href"))
+                        .next()
+                })
+                .and_then(|s| normalize_url(Self::BASE_URL, s));
+
+            let title = node
+                .find(Class("serp-item__title"))
+                .map(|n| n.text())
+                .next()
+                .or_else(|| {
+                    node.find(Name("img"))
+                        .filter_map(|n| n.attr("alt").map(|s| s.to_string()))
+                        .next()
+                });
+
+            if thumbnail.is_none() && image_url.is_none() {
+                continue;
+            }
+
+            results.push(ImageResult {
+                id,
+                thumbnail_url: thumbnail,
+                source_page: image_url.clone(),
+                image_url,
+                width: None,
+                height: None,
+                title: if title.as_ref().map(|t| t.is_empty()).unwrap_or(true) {
+                    None
+                } else {
+                    title
+                },
+                engine: "yandex".to_string(),
+            });
+        }
+
+        Ok(results)
+    }
+}
+
+impl Default for YandexEngine {
+    fn default() -> Self {
+        Self::new().expect("falha ao criar YandexEngine")
+    }
+}
+
+impl SearchEngine for YandexEngine {
+    fn id(&self) -> &str {
+        "yandex"
+    }
+
+    fn name(&self) -> &str {
+        "Yandex Images"
+    }
+
+    fn color(&self) -> &str {
+        "#FFCC00"
+    }
+
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
+            reverse_search: true,
+            filters_size: true,
+            filters_color: true,
+            filters_type: false,
+            safe_search: true,
+            pagination: true,
+        }
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        page: usize,
+        filters: &SearchFilters,
+    ) -> SearchFuture {
+        let client = self.client.clone();
+        let url = self.build_search_url(query, page, filters);
+        Box::pin(async move {
+            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
+            let status = resp.status();
+            if status.is_client_error() || status.is_server_error() {
+                if status.as_u16() == 429 {
+                    return Err(SearchError::RateLimit);
+                }
+                return Err(SearchError::Other(format!(
+                    "Yandex respondeu HTTP {}",
+                    status
+                )));
+            }
+            let html = resp.text().await.map_err(SearchError::Network)?;
+            let engine = YandexEngine { client };
+            let results = engine.parse_results(&html)?;
+            let has_more = !results.is_empty();
+            Ok(SearchResponse {
+                results,
+                total: None,
+                page,
+                has_more,
+            })
+        }) 
+    }
+
+    fn reverse_search_by_url(
+        &self,
+        image_url: &str,
+    ) -> SearchFuture {
+        let client = self.client.clone();
+        let base = Self::BASE_URL.to_string();
+        let encoded = urlencoding::encode(image_url).to_string();
+        Box::pin(async move {
+            let url = format!("{}?rpt=imageview&url={}", base, encoded);
+            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
+            let html = resp.text().await.map_err(SearchError::Network)?;
+            let engine = YandexEngine { client };
+            let results = engine.parse_results(&html)?;
+            let has_more = !results.is_empty();
+            Ok(SearchResponse {
+                results,
+                total: None,
+                page: 1,
+                has_more,
+            })
+        }) 
+    }
+
+    fn reverse_search_by_file(
+        &self,
+        _file_bytes: &[u8],
+        _mime_type: &str,
+    ) -> SearchFuture {
+        Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
+    }
+}
+
+/// Mecanismo Bing Images.
+pub struct BingEngine {
+    client: Client,
+}
+
+impl BingEngine {
+    pub fn new() -> Result<Self, SearchError> {
+        Ok(Self { client: build_client()? })
+    }
+
+    const BASE_URL: &'static str = "https://www.bing.com/images/search";
+
+    fn build_search_url(&self, query: &str, page: usize, filters: &SearchFilters) -> String {
+        let first = 1 + (page * 35);
+        let mut url = format!(
+            "{}?q={}&first={}",
+            Self::BASE_URL,
+            urlencoding::encode(query),
+            first
+        );
+        if let Some(sz) = &filters.size {
+            url.push_str(&format!("&size={}", urlencoding::encode(sz)));
+        }
+        if let Some(color) = &filters.color {
+            url.push_str(&format!("&color={}", urlencoding::encode(color)));
+        }
+        if let Some(safe) = &filters.safe_search {
+            url.push_str(&format!("&adlt={}", urlencoding::encode(safe)));
+        }
+        url
+    }
+
+    fn parse_results(&self, html: &str) -> Result<Vec<ImageResult>, SearchError> {
+        let document = Document::from(html);
+        let mut results = Vec::new();
+
+        for node in document.find(Class("ius")) {
+            let id = crate::core::models::url_id(&format!("{:?}", node));
+
+            let m_attr = node.attr("m").unwrap_or("{}");
+            let murl = extract_json_field(m_attr, "murl");
+            let turl = extract_json_field(m_attr, "turl");
+            let title = extract_json_field(m_attr, "title");
+
+            let thumbnail_url = turl
+                .or_else(|| murl.clone())
+                .and_then(|s| normalize_url(Self::BASE_URL, &s));
+            let image_url = murl.and_then(|s| normalize_url(Self::BASE_URL, &s));
+
+            if thumbnail_url.is_none() && image_url.is_none() {
+                continue;
+            }
+
+            results.push(ImageResult {
+                id,
+                thumbnail_url,
+                image_url,
+                source_page: None,
+                width: None,
+                height: None,
+                title: if title.as_ref().map(|t| t.is_empty()).unwrap_or(true) {
+                    None
+                } else {
+                    title
+                },
+                engine: "bing".to_string(),
+            });
+        }
+
+        Ok(results)
+    }
+}
+
+impl Default for BingEngine {
+    fn default() -> Self {
+        Self::new().expect("falha ao criar BingEngine")
+    }
+}
+
+impl SearchEngine for BingEngine {
+    fn id(&self) -> &str {
+        "bing"
+    }
+
+    fn name(&self) -> &str {
+        "Bing Images"
+    }
+
+    fn color(&self) -> &str {
+        "#00A1F1"
+    }
+
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
+            reverse_search: true,
+            filters_size: true,
+            filters_color: true,
+            filters_type: false,
+            safe_search: true,
+            pagination: true,
+        }
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        page: usize,
+        filters: &SearchFilters,
+    ) -> SearchFuture {
+        let client = self.client.clone();
+        let url = self.build_search_url(query, page, filters);
+        Box::pin(async move {
+            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
+            let status = resp.status();
+            if status.is_client_error() || status.is_server_error() {
+                if status.as_u16() == 429 {
+                    return Err(SearchError::RateLimit);
+                }
+                return Err(SearchError::Other(format!(
+                    "Bing respondeu HTTP {}",
+                    status
+                )));
+            }
+            let html = resp.text().await.map_err(SearchError::Network)?;
+            let engine = BingEngine { client };
+            let results = engine.parse_results(&html)?;
+            let has_more = !results.is_empty();
+            Ok(SearchResponse {
+                results,
+                total: None,
+                page,
+                has_more,
+            })
+        }) 
+    }
+
+    fn reverse_search_by_url(
+        &self,
+        image_url: &str,
+    ) -> SearchFuture {
+        let client = self.client.clone();
+        let base = Self::BASE_URL.to_string();
+        let encoded = urlencoding::encode(image_url).to_string();
+        Box::pin(async move {
+            let url = format!("{}?q={}", base, encoded);
+            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
+            let html = resp.text().await.map_err(SearchError::Network)?;
+            let engine = BingEngine { client };
+            let results = engine.parse_results(&html)?;
+            let has_more = !results.is_empty();
+            Ok(SearchResponse {
+                results,
+                total: None,
+                page: 1,
+                has_more,
+            })
+        }) 
+    }
+
+    fn reverse_search_by_file(
+        &self,
+        _file_bytes: &[u8],
+        _mime_type: &str,
+    ) -> SearchFuture {
+        Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
+    }
+}
