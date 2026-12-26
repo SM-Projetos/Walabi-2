@@ -20,7 +20,7 @@ export global Theme {
 
 struct SearchResult {
     id: string,
-    thumbnail-url: string,
+    thumbnail: image,
     title: string,
     engine-color: color,
 }
@@ -176,7 +176,7 @@ component title-bar inherits Rectangle {
 // ---------- Componente de card de miniatura ----------
 component card-thumb inherits Rectangle {
     in property <string> image-id;
-    in property <string> thumbnail-url;
+    in property <image> thumbnail;
     in property <string> title;
     in property <color> engine-color;
     callback image-clicked;
@@ -190,19 +190,11 @@ component card-thumb inherits Rectangle {
     clip: true;
     animate background { duration: 150ms; }
 
-    Rectangle {
+    Image {
+        source: root.thumbnail;
         width: parent.width;
         height: 140px;
-        background: Theme.panel;
-
-        Text {
-            text: "IMG";
-            color: Theme.text-muted;
-            font-size: 24px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+        image-fit: cover;
     }
 
     Rectangle {
@@ -592,7 +584,7 @@ export component MainWindow inherits Window {
 
                                                 for item in root.yandex-results: card-thumb {
                                                     image-id: item.id;
-                                                    thumbnail-url: item.thumbnail-url;
+                                                    thumbnail: item.thumbnail;
                                                     title: item.title;
                                                     engine-color: Theme.accent-yandex;
                                                 }
@@ -689,7 +681,7 @@ export component MainWindow inherits Window {
 
                                                 for item in root.bing-results: card-thumb {
                                                     image-id: item.id;
-                                                    thumbnail-url: item.thumbnail-url;
+                                                    thumbnail: item.thumbnail;
                                                     title: item.title;
                                                     engine-color: Theme.accent-bing;
                                                 }
