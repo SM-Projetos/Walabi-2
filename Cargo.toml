@@ -19,3 +19,6 @@ argon2 = "0.5"
 thiserror = "1.0"
 select = "0.5"
 urlencoding = "2.1"
+
+[build-dependencies]
+slint-build = "1.19.1"
