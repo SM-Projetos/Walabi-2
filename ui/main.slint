@@ -450,7 +450,7 @@ export component MainWindow inherits Window {
                         x: root.sidebar-collapsed ? 64px : root.sidebar-width;
                         y: 0px;
                         width: parent.width - (root.sidebar-collapsed ? 64px : root.sidebar-width) - 4px;
-                        vertical-stretch: 1;
+                        height: parent.height;
                         background: Theme.bg;
                         animate x, width { duration: 200ms; }
 
