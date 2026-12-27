@@ -3,7 +3,7 @@
 // duas colunas (Yandex / Bing), rolagem independente,
 // expansão de imagem dentro da coluna.
 
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ComboBox, Switch, Palette } from "std-widgets.slint";
 
 export global Theme {
     in-out property <color> bg: #0d0d0d;
@@ -173,7 +173,6 @@ component title-bar inherits Rectangle {
     }
 }
 
-
 // ---------- Componente de card de miniatura ----------
 component card-thumb inherits Rectangle {
     in property <string> image-id;
@@ -261,6 +260,10 @@ export component MainWindow inherits Window {
     min-height: 720px;
     background: transparent;
 
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
     in-out property <string> search-query: "";
     in-out property <bool> sidebar-collapsed: false;
     in-out property <length> sidebar-width: 260px;
@@ -270,6 +273,13 @@ export component MainWindow inherits Window {
     in-out property <[SearchResult]> bing-results: [];
 
     in-out property <int> expanded-engine: -1;
+
+    // Filtros de pesquisa compartilhados
+    // Índices das opções exibidas na barra de filtros (0 = padrão/qualquer)
+    in-out property <int> filter-size-index: 0;
+    in-out property <int> filter-color-index: 0;
+    in-out property <int> filter-type-index: 0;
+    in-out property <bool> safe-search: false;
     in-out property <image> expanded-thumbnail;
     in-out property <string> expanded-title: "";
     in-out property <string> expanded-id: "";
@@ -281,6 +291,7 @@ export component MainWindow inherits Window {
     in-out property <int> bing-count: 0;
 
     callback search(string);
+    callback filters-changed();
     callback engine-expand(int, string);
     callback engine-collapse(int);
     callback download-requested(string);
@@ -488,7 +499,9 @@ export component MainWindow inherits Window {
                                             text <=> root.search-query;
                                             color: Theme.text;
                                             font-size: 16px;
+                                            accepted => { root.search(root.search-query); }
                                         }
+
                                     }
 
                                     search-button := Rectangle {
@@ -520,10 +533,130 @@ export component MainWindow inherits Window {
                                 background: Theme.border;
                             }
 
+                            // Barra de filtros de pesquisa
+                            filter-bar := Rectangle {
+                                width: parent.width;
+                                height: 48px;
+                                background: Theme.panel;
+
+                                HorizontalLayout {
+                                    padding-left: 24px;
+                                    padding-right: 24px;
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 10px;
+                                    alignment: start;
+
+                                    Text {
+                                        text: "Tamanho:";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    ComboBox {
+                                        min-width: 130px;
+                                        preferred-width: 130px;
+                                        horizontal-stretch: 0;
+                                        model: ["Qualquer", "Grande", "Média", "Pequena"];
+                                        current-index <=> root.filter-size-index;
+                                        selected(v) => { root.filters-changed(); }
+                                    }
+
+                                    Text {
+                                        text: "Cor:";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    ComboBox {
+                                        min-width: 150px;
+                                        preferred-width: 150px;
+                                        horizontal-stretch: 0;
+                                        model: ["Qualquer", "Colorida", "Preto e branco"];
+                                        current-index <=> root.filter-color-index;
+                                        selected(v) => { root.filters-changed(); }
+                                    }
+
+                                    Text {
+                                        text: "Tipo:";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    ComboBox {
+                                        min-width: 140px;
+                                        preferred-width: 140px;
+                                        horizontal-stretch: 0;
+                                        model: ["Qualquer", "Foto", "Clipart", "Desenho"];
+                                        current-index <=> root.filter-type-index;
+                                        selected(v) => { root.filters-changed(); }
+                                    }
+
+                                    Text {
+                                        text: "SafeSearch:";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Switch {
+                                        checked <=> root.safe-search;
+                                        toggled => { root.filters-changed(); }
+                                    }
+
+                                    Text {
+                                        text: root.safe-search ? "Ativado" : "Desativado";
+                                        color: root.safe-search ? Theme.accent-yandex : Theme.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    reset-filters := Rectangle {
+                                        width: 130px;
+                                        height: 32px;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        background: Theme.card;
+
+                                        Text {
+                                            text: "Limpar filtros";
+                                            color: Theme.text;
+                                            font-size: 13px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        TouchArea {
+                                            clicked => {
+                                                root.filter-size-index = 0;
+                                                root.filter-color-index = 0;
+                                                root.filter-type-index = 0;
+                                                root.safe-search = false;
+                                                root.filters-changed();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 1px;
+                                background: Theme.border;
+                            }
+
                             // Duas colunas
                             columns := HorizontalLayout {
                                 width: parent.width;
-                                height: parent.height - 64px - 1px;
+                                height: parent.height - 64px - 1px - 48px - 1px;
                                 spacing: 0px;
 
                                 // Coluna Yandex
@@ -583,40 +716,34 @@ export component MainWindow inherits Window {
                                             padding: 12px;
 
                                             VerticalLayout {
-                                                spacing: 16px;
-                                                alignment: start;
+                                                spacing: 12px;
 
                                                 if root.yandex-loading: Text {
                                                     text: "Carregando resultados do Yandex…";
                                                     color: Theme.text-muted;
-                                                    horizontal-alignment: center;
-                                                    padding: 20px;
                                                 }
 
-                                                for item in root.yandex-results: card-thumb {
-                                                    image-id: item.id;
-                                                    thumbnail: item.thumbnail;
-                                                    title: item.title;
-                                                    engine-color: Theme.accent-yandex;
-                                                    image-clicked => {
-                                                        root.expanded-engine = 0;
-                                                        root.expanded-thumbnail = item.thumbnail;
-                                                        root.expanded-title = item.title;
-                                                        root.expanded-id = item.id;
-                                                        root.expanded-image-url = item.image-url;
-                                                    }
+                                                if !root.yandex-loading && root.yandex-count == 0: Text {
+                                                    text: "Nenhum resultado no Yandex.";
+                                                    color: Theme.text-muted;
                                                 }
 
-                                                placeholder-yandex := Rectangle {
-                                                    visible: !root.yandex-loading && root.yandex-count == 0;
-                                                    height: 200px;
-                                                    horizontal-stretch: 1;
+                                                FlexboxLayout {
+                                                    flex-wrap: wrap;
+                                                    spacing: 16px;
 
-                                                    Text {
-                                                        text: "Nenhum resultado no Yandex.";
-                                                        color: Theme.text-muted;
-                                                        horizontal-alignment: center;
-                                                        vertical-alignment: center;
+                                                    for item in root.yandex-results: card-thumb {
+                                                        image-id: item.id;
+                                                        thumbnail: item.thumbnail;
+                                                        title: item.title;
+                                                        engine-color: Theme.accent-yandex;
+                                                        image-clicked => {
+                                                            root.expanded-engine = 0;
+                                                            root.expanded-thumbnail = item.thumbnail;
+                                                            root.expanded-title = item.title;
+                                                            root.expanded-id = item.id;
+                                                            root.expanded-image-url = item.image-url;
+                                                        }
                                                     }
                                                 }
                                             }
@@ -687,39 +814,34 @@ export component MainWindow inherits Window {
                                             padding: 12px;
 
                                             VerticalLayout {
-                                                spacing: 16px;
-                                                alignment: start;
+                                                spacing: 12px;
 
                                                 if root.bing-loading: Text {
                                                     text: "Carregando resultados do Bing…";
                                                     color: Theme.text-muted;
-                                                    horizontal-alignment: center;
                                                 }
 
-                                                for item in root.bing-results: card-thumb {
-                                                    image-id: item.id;
-                                                    thumbnail: item.thumbnail;
-                                                    title: item.title;
-                                                    engine-color: Theme.accent-bing;
-                                                    image-clicked => {
-                                                        root.expanded-engine = 1;
-                                                        root.expanded-thumbnail = item.thumbnail;
-                                                        root.expanded-title = item.title;
-                                                        root.expanded-id = item.id;
-                                                        root.expanded-image-url = item.image-url;
-                                                    }
+                                                if !root.bing-loading && root.bing-count == 0: Text {
+                                                    text: "Nenhum resultado no Bing.";
+                                                    color: Theme.text-muted;
                                                 }
 
-                                                placeholder-bing := Rectangle {
-                                                    visible: !root.bing-loading && root.bing-count == 0;
-                                                    height: 200px;
-                                                    horizontal-stretch: 1;
+                                                FlexboxLayout {
+                                                    flex-wrap: wrap;
+                                                    spacing: 16px;
 
-                                                    Text {
-                                                        text: "Nenhum resultado no Bing.";
-                                                        color: Theme.text-muted;
-                                                        horizontal-alignment: center;
-                                                        vertical-alignment: center;
+                                                    for item in root.bing-results: card-thumb {
+                                                        image-id: item.id;
+                                                        thumbnail: item.thumbnail;
+                                                        title: item.title;
+                                                        engine-color: Theme.accent-bing;
+                                                        image-clicked => {
+                                                            root.expanded-engine = 1;
+                                                            root.expanded-thumbnail = item.thumbnail;
+                                                            root.expanded-title = item.title;
+                                                            root.expanded-id = item.id;
+                                                            root.expanded-image-url = item.image-url;
+                                                        }
                                                     }
                                                 }
                                             }

@@ -80,14 +80,22 @@ impl YandexEngine {
             urlencoding::encode(query),
             page
         );
+        // Parâmetros reais de filtro do Yandex Images:
+        // isize=large|medium|small, icolor=<cor|gray>, type=photo|clipart|lineart,
+        // family=yes (SafeSearch/filtro familiar).
         if let Some(sz) = &filters.size {
-            url.push_str(&format!("&size={}", urlencoding::encode(sz)));
+            url.push_str(&format!("&isize={}", urlencoding::encode(sz)));
         }
         if let Some(color) = &filters.color {
-            url.push_str(&format!("&color={}", urlencoding::encode(color)));
+            url.push_str(&format!("&icolor={}", urlencoding::encode(color)));
+        }
+        if let Some(t) = &filters.image_type {
+            url.push_str(&format!("&type={}", urlencoding::encode(t)));
         }
         if let Some(safe) = &filters.safe_search {
-            url.push_str(&format!("&safe={}", urlencoding::encode(safe)));
+            if safe != "off" {
+                url.push_str("&family=yes");
+            }
         }
         url
     }
@@ -216,7 +224,7 @@ impl SearchEngine for YandexEngine {
             reverse_search: true,
             filters_size: true,
             filters_color: true,
-            filters_type: false,
+            filters_type: true,
             safe_search: true,
             pagination: true,
         }
@@ -307,14 +315,43 @@ impl BingEngine {
             urlencoding::encode(query),
             first
         );
+        // Parâmetros reais de filtro do Bing Images:
+        // qft=+filterui:imagesize-{large|medium|small},
+        // qft=+filterui:color2-{color|bw},
+        // qft=+filterui:photo-{photo|clipart|linedrawing|animatedgif},
+        // adlt=strict|off (SafeSearch).
+        let mut qft = String::new();
         if let Some(sz) = &filters.size {
-            url.push_str(&format!("&size={}", urlencoding::encode(sz)));
+            qft.push_str(&format!("+filterui:imagesize-{}", sz));
         }
         if let Some(color) = &filters.color {
-            url.push_str(&format!("&color={}", urlencoding::encode(color)));
+            let bing_color = match color.as_str() {
+                "color" => Some("color"),
+                "gray" => Some("bw"),
+                _ => None,
+            };
+            if let Some(c) = bing_color {
+                qft.push_str(&format!("+filterui:color2-{}", c));
+            }
+        }
+        if let Some(t) = &filters.image_type {
+            let bing_type = match t.as_str() {
+                "photo" => Some("photo"),
+                "clipart" => Some("clipart"),
+                "lineart" => Some("linedrawing"),
+                "gif" | "animatedgif" => Some("animatedgif"),
+                _ => None,
+            };
+            if let Some(t) = bing_type {
+                qft.push_str(&format!("+filterui:photo-{}", t));
+            }
+        }
+        if !qft.is_empty() {
+            url.push_str(&format!("&qft={}", urlencoding::encode(&qft)));
         }
         if let Some(safe) = &filters.safe_search {
-            url.push_str(&format!("&adlt={}", urlencoding::encode(safe)));
+            let adlt = if safe == "off" { "off" } else { "strict" };
+            url.push_str(&format!("&adlt={}", adlt));
         }
         url
     }
@@ -384,7 +421,7 @@ impl SearchEngine for BingEngine {
             reverse_search: true,
             filters_size: true,
             filters_color: true,
-            filters_type: false,
+            filters_type: true,
             safe_search: true,
             pagination: true,
         }
@@ -452,5 +489,70 @@ impl SearchEngine for BingEngine {
         _mime_type: &str,
     ) -> SearchFuture {
         Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yandex_url_applies_filters() {
+        let engine = YandexEngine::new().unwrap();
+        let filters = SearchFilters {
+            size: Some("large".into()),
+            color: Some("color".into()),
+            image_type: Some("photo".into()),
+            safe_search: Some("strict".into()),
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(url.contains("text=gato"));
+        assert!(url.contains("isize=large"), "url={url}");
+        assert!(url.contains("icolor=color"), "url={url}");
+        assert!(url.contains("type=photo"), "url={url}");
+        assert!(url.contains("family=yes"), "url={url}");
+    }
+
+    #[test]
+    fn yandex_url_omits_family_when_safe_search_off() {
+        let engine = YandexEngine::new().unwrap();
+        let filters = SearchFilters {
+            safe_search: Some("off".into()),
+            ..Default::default()
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(!url.contains("family="), "url={url}");
+    }
+
+    #[test]
+    fn bing_url_applies_filters() {
+        let engine = BingEngine::new().unwrap();
+        let filters = SearchFilters {
+            size: Some("large".into()),
+            color: Some("gray".into()),
+            image_type: Some("lineart".into()),
+            safe_search: Some("strict".into()),
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(url.contains("q=gato"), "url={url}");
+        assert!(url.contains("filterui%3Aimagesize-large"), "url={url}");
+        assert!(url.contains("color2-bw"), "url={url}");
+        assert!(url.contains("photo-linedrawing"), "url={url}");
+        assert!(url.contains("adlt=strict"), "url={url}");
+    }
+
+    #[test]
+    fn bing_url_without_filters_and_safe_search_off() {
+        let engine = BingEngine::new().unwrap();
+        let url = engine.build_search_url("gato", 0, &SearchFilters::default());
+        assert!(!url.contains("qft="), "url={url}");
+        assert!(!url.contains("adlt="), "url={url}");
+
+        let filters = SearchFilters {
+            safe_search: Some("off".into()),
+            ..Default::default()
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(url.contains("adlt=off"), "url={url}");
     }
 }
