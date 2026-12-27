@@ -1,0 +1,9 @@
+[build]
+# Informar ao linker onde encontrar libfontconfig (no ~/.pkgconfig)
+rustflags = ["-L/home/sergio/.pkgconfig"]
+
+[env]
+# Caminho para o pkg-config (necessário por yeslogic-fontconfig-sys)
+PKG_CONFIG_PATH = "/home/sergio/.pkgconfig"
+# Necessário para o runtime linker encontrar libfontconfig.so
+LD_LIBRARY_PATH = "/home/sergio/.pkgconfig"

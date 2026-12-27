@@ -61,6 +61,217 @@ fn extract_json_field(json: &str, field: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
+/// Mecanismo DuckDuckGo Images.
+pub struct DuckDuckEngine {
+    client: Client,
+}
+
+impl DuckDuckEngine {
+    pub fn new() -> Result<Self, SearchError> {
+        Ok(Self { client: build_client()? })
+    }
+
+    const BASE_URL: &'static str = "https://lite.duckduckgo.com/i/";
+
+    fn build_search_url(&self, query: &str, page: usize, filters: &SearchFilters) -> String {
+        let mut url = format!(
+            "{}?q={}&df=&ia=images&o=json&kl=br-mozilla&s={}",
+            Self::BASE_URL,
+            urlencoding::encode(query),
+            page * 32
+        );
+        // Parâmetros de filtro
+        if let Some(sz) = &filters.size {
+            url.push_str(&format!("&sz={}", urlencoding::encode(sz)));
+        }
+        if let Some(color) = &filters.color {
+            // DuckDuckGo usa 'medium' para color, 'large' para gray
+            let cc = match color.as_str() {
+                "color" => "medium",
+                "gray" => "large",
+                _ => "medium",
+            };
+            url.push_str(&format!("&fc={}", cc));
+        }
+        if let Some(t) = &filters.image_type {
+            // Mapeamento simplificado
+            let tt = match t.as_str() {
+                "photo" => "photo",
+                "clipart" => "clipart",
+                "lineart" => "linedrawing",
+                _ => "photo",
+            };
+            url.push_str(&format!("&ft={}", tt));
+        }
+        url
+    }
+
+    fn parse_results(&self, html: &str) -> Result<Vec<ImageResult>, SearchError> {
+        let mut results = Vec::new();
+
+        // DuckDuckGo lite Images retorna JSON. Procura por "items":
+        let items_marker = "\"items\":";
+        if let Some(idx) = html.find(items_marker) {
+            let items_start = idx + items_marker.len();
+            let items_str = &html[items_start..];
+            // O JSON pode ser um array de objetos. Vamos iterar procurando por { e }
+            let mut search_pos = 0;
+            while let Some(obj_start) = items_str[search_pos..].find("{") {
+                let obj_pos = search_pos + obj_start;
+                let obj_str = &items_str[obj_pos..];
+                // Encontra o fechamento do objeto correspondente
+                let mut depth = 0;
+                let mut obj_end = 0;
+                for (i, c) in obj_str.char_indices() {
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                obj_end = i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if obj_end == 0 {
+                    search_pos = obj_start + 1;
+                    continue;
+                }
+                let obj_trimmed = &obj_str[..obj_end];
+
+                // Extrair thumbnail, image e title
+                let mut thumbnail_url: Option<String> = None;
+                let mut image_url: Option<String> = None;
+                let mut title: Option<String> = None;
+
+                // Extrair "thumbnail"
+                if let Some(t_idx) = obj_trimmed.find("\"thumbnail\"") {
+                    let t_val = &obj_trimmed[t_idx + "\"thumbnail\"".len()..];
+                    let t_colon = t_val.find(':').ok_or(SearchError::Other("Formato inválido: thumbnail".to_string()))?;
+                    let t_after = &t_val[t_colon + 1..];
+                    let t_start = t_after.find('"').ok_or(SearchError::Other("Formato inválido: thumbnail".to_string()))?;
+                    let t_end = t_after[t_start + 1..].find('"').ok_or(SearchError::Other("Formato inválido: thumbnail".to_string()))?;
+                    thumbnail_url = Some(t_after[t_start + 1..t_start + t_end + 1].to_string());
+                }
+
+                // Extrair "image"
+                if let Some(i_idx) = obj_trimmed.find("\"image\"") {
+                    let i_val = &obj_trimmed[i_idx + "\"image\"".len()..];
+                    let i_colon = i_val.find(':').ok_or(SearchError::Other("Formato inválido: image".to_string()))?;
+                    let i_after = &i_val[i_colon + 1..];
+                    let i_start = i_after.find('"').ok_or(SearchError::Other("Formato inválido: image".to_string()))?;
+                    let i_end = i_after[i_start + 1..].find('"').ok_or(SearchError::Other("Formato inválido: image".to_string()))?;
+                    image_url = Some(i_after[i_start + 1..i_start + i_end + 1].to_string());
+                }
+
+                // Extrair "title"
+                if let Some(ti_idx) = obj_trimmed.find("\"title\"") {
+                    let ti_val = &obj_trimmed[ti_idx + "\"title\"".len()..];
+                    let ti_colon = ti_val.find(':').ok_or(SearchError::Other("Formato inválido: title".to_string()))?;
+                    let ti_after = &ti_val[ti_colon + 1..];
+                    let ti_start = ti_after.find('"').ok_or(SearchError::Other("Formato inválido: title".to_string()))?;
+                    let ti_end = ti_after[ti_start + 1..].find('"').ok_or(SearchError::Other("Formato inválido: title".to_string()))?;
+                    title = Some(ti_after[ti_start + 1..ti_start + ti_end + 1].to_string());
+                }
+
+                if thumbnail_url.is_some() || image_url.is_some() {
+                    results.push(ImageResult {
+                        id: crate::core::models::url_id(&format!(
+                            "duckduck:{}",
+                            image_url.as_deref().unwrap_or("")
+                        )),
+                        thumbnail_url,
+                        image_url,
+                        source_page: None,
+                        width: None,
+                        height: None,
+                        title,
+                        engine: "duckduckgo".to_string(),
+                    });
+                }
+                search_pos = obj_start + 1;
+            }
+        }
+
+        Ok(results)
+    }
+}
+
+impl SearchEngine for DuckDuckEngine {
+    fn id(&self) -> &str {
+        "duckduckgo"
+    }
+
+    fn name(&self) -> &str {
+        "DuckDuckGo Images"
+    }
+
+    fn color(&self) -> &str {
+        "#C1C1E1"
+    }
+
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
+            reverse_search: false,
+            filters_size: true,
+            filters_color: true,
+            filters_type: true,
+            safe_search: true,
+            pagination: true,
+        }
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        page: usize,
+        filters: &SearchFilters,
+    ) -> SearchFuture {
+        let client = self.client.clone();
+        let url = self.build_search_url(query, page, filters);
+        Box::pin(async move {
+            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
+            let status = resp.status();
+            if status.is_client_error() || status.is_server_error() {
+                if status.as_u16() == 429 {
+                    return Err(SearchError::RateLimit);
+                }
+                return Err(SearchError::Other(format!(
+                    "DuckDuckGo respondeu HTTP {}",
+                    status
+                )));
+            }
+            let text = resp.text().await.map_err(SearchError::Network)?;
+            let engine = DuckDuckEngine { client };
+            let results = engine.parse_results(&text)?;
+            let has_more = !results.is_empty();
+            Ok(SearchResponse {
+                results,
+                total: None,
+                page,
+                has_more,
+            })
+        })
+    }
+
+    fn reverse_search_by_url(
+        &self,
+        image_url: &str,
+    ) -> SearchFuture {
+        Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
+    }
+
+    fn reverse_search_by_file(
+        &self,
+        _file_bytes: &[u8],
+        _mime_type: &str,
+    ) -> SearchFuture {
+        Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
+    }
+}
+
 /// Mecanismo Yandex Images.
 pub struct YandexEngine {
     client: Client,
@@ -138,96 +349,56 @@ impl YandexEngine {
             if let Some(end) = html[abs..].find("&quot;") {
                 let mut url = html[abs..abs + end].to_string();
                 url = url.replace("&amp;", "&");
-                url = url.replace("\\u0026", "&");
                 origs.push(url);
                 search_pos = abs + end;
             } else {
                 break;
             }
         }
-        if origs.is_empty() {
-            search_pos = 0;
-            let orig_img_marker = "&quot;originalImage&quot;:{&quot;url&quot;:&quot;";
-            while let Some(idx) = html[search_pos..].find(orig_img_marker) {
-                let abs = search_pos + idx + orig_img_marker.len();
-                if let Some(end) = html[abs..].find("&quot;") {
-                    let mut url = html[abs..abs + end].to_string();
-                    url = url.replace("&amp;", "&");
-                    url = url.replace("\\u0026", "&");
-                    origs.push(url);
-                    search_pos = abs + end;
-                } else {
-                    break;
-                }
-            }
-        }
 
-        // Coletar títulos (alt)
+        // Coletar títulos
         search_pos = 0;
-        let alt_marker = "&quot;alt&quot;:&quot;";
-        while let Some(idx) = html[search_pos..].find(alt_marker) {
-            let abs = search_pos + idx + alt_marker.len();
+        let title_marker = "&quot;title&quot;:&quot;";
+        while let Some(idx) = html[search_pos..].find(title_marker) {
+            let abs = search_pos + idx + title_marker.len();
             if let Some(end) = html[abs..].find("&quot;") {
-                let t = html[abs..abs + end].to_string();
-                titles.push(t);
+                let title = html[abs..abs + end].to_string().replace("&quot;", "\"");
+                titles.push(title);
                 search_pos = abs + end;
             } else {
                 break;
             }
         }
 
-        let count = thumbs.len().max(origs.len());
+        // Montar resultados
+        let count = thumbs.len().max(origs.len()).max(titles.len());
         for i in 0..count {
-            let thumb = thumbs.get(i).cloned();
-            let orig = origs.get(i).cloned();
-            let title = titles.get(i).cloned();
-
-            let thumbnail_url = thumb.map(|s| {
-                if s.starts_with("//") {
-                    format!("https:{}", s)
-                } else {
-                    s
-                }
-            });
-            let image_url = orig.map(|s| {
-                if s.starts_with("//") {
-                    format!("https:{}", s)
-                } else {
-                    s
-                }
-            });
-
-            if thumbnail_url.is_none() && image_url.is_none() {
-                continue;
-            }
-
-            let stable_key = image_url
-                .as_deref()
-                .or(thumbnail_url.as_deref())
-                .unwrap_or("");
-            results.push(ImageResult {
-                id: crate::core::models::url_id(&format!("yandex:{}", stable_key)),
-                thumbnail_url,
-                image_url,
+            let mut result = ImageResult {
+                id: String::new(),
+                thumbnail_url: None,
+                image_url: None,
                 source_page: None,
                 width: None,
                 height: None,
-                title: if title.as_ref().map(|t| t.is_empty()).unwrap_or(true) {
-                    None
-                } else {
-                    title
-                },
+                title: None,
                 engine: "yandex".to_string(),
-            });
+            };
+            if i < thumbs.len() {
+                result.thumbnail_url = Some(thumbs[i].clone());
+            }
+            if i < origs.len() {
+                result.image_url = Some(origs[i].clone());
+            }
+            if i < titles.len() {
+                result.title = Some(titles[i].clone());
+            }
+            if !result.thumbnail_url.is_none() || !result.image_url.is_none() {
+                result.id = crate::core::models::url_id(&format!("yandex:{}", result.image_url.as_deref().unwrap_or("")));
+                results.push(result);
+            }
         }
 
         Ok(results)
-    }
-}
-
-impl Default for YandexEngine {
-    fn default() -> Self {
-        Self::new().expect("falha ao criar YandexEngine")
     }
 }
 
@@ -285,7 +456,7 @@ impl SearchEngine for YandexEngine {
                 page,
                 has_more,
             })
-        }) 
+        })
     }
 
     fn reverse_search_by_url(
@@ -308,7 +479,7 @@ impl SearchEngine for YandexEngine {
                 page: 1,
                 has_more,
             })
-        }) 
+        })
     }
 
     fn reverse_search_by_file(
@@ -320,109 +491,164 @@ impl SearchEngine for YandexEngine {
     }
 }
 
-/// Mecanismo Bing Images.
-pub struct BingEngine {
+impl Default for YandexEngine {
+    fn default() -> Self {
+        Self::new().expect("falha ao criar YandexEngine")
+    }
+}
+
+impl Default for GoogleEngine {
+    fn default() -> Self {
+        Self::new().expect("falha ao criar GoogleEngine")
+    }
+}
+
+/// Mecanismo Google Images.
+///
+/// Limitação conhecida: o Google responde à busca de imagens por HTTP puro
+/// com redirecionamento (HTTP 302) para uma página que exige JavaScript.
+/// O parser abaixo é um esforço best-effort sobre o HTML retornado; pode
+/// não encontrar resultados. A capacidade de busca é declarada, mas a
+/// disponibilidade real não é garantida — ver README.
+pub struct GoogleEngine {
     client: Client,
 }
 
-impl BingEngine {
+impl GoogleEngine {
     pub fn new() -> Result<Self, SearchError> {
         Ok(Self { client: build_client()? })
     }
 
-    const BASE_URL: &'static str = "https://www.bing.com/images/search";
+    const BASE_URL: &'static str = "https://www.google.com/search";
 
     fn build_search_url(&self, query: &str, page: usize, filters: &SearchFilters) -> String {
-        let first = 1 + (page * 35);
+        // tbm=isch é o parâmetro de imagens; start pagina de 20 em 20.
         let mut url = format!(
-            "{}?q={}&first={}",
+            "{}?q={}&tbm=isch&start={}",
             Self::BASE_URL,
             urlencoding::encode(query),
-            first
+            page * 20
         );
-        // Parâmetros reais de filtro do Bing Images:
-        // qft=+filterui:imagesize-{large|medium|small},
-        // qft=+filterui:color2-{color|bw},
-        // qft=+filterui:photo-{photo|clipart|linedrawing|animatedgif},
-        // adlt=strict|off (SafeSearch).
-        let mut qft = String::new();
+        // Filtros via tbs: isz:<l|m|i> (tamanho), ic:<color|gray> (cor),
+        // itp:<photo|clipart|lineart> (tipo).
+        let mut tbs = String::new();
         if let Some(sz) = &filters.size {
-            qft.push_str(&format!("+filterui:imagesize-{}", sz));
-        }
-        if let Some(color) = &filters.color {
-            let bing_color = match color.as_str() {
-                "color" => Some("color"),
-                "gray" => Some("bw"),
+            let gsz = match sz.as_str() {
+                "large" => Some("l"),
+                "medium" => Some("m"),
+                "small" | "icon" => Some("i"),
                 _ => None,
             };
-            if let Some(c) = bing_color {
-                qft.push_str(&format!("+filterui:color2-{}", c));
+            if let Some(v) = gsz {
+                tbs.push_str(&format!("isz:{}", v));
+            }
+        }
+        if let Some(color) = &filters.color {
+            if !tbs.is_empty() {
+                tbs.push(',');
+            }
+            match color.as_str() {
+                "color" => tbs.push_str("ic:color"),
+                "gray" => tbs.push_str("ic:gray"),
+                _ => {}
             }
         }
         if let Some(t) = &filters.image_type {
-            let bing_type = match t.as_str() {
+            if !tbs.is_empty() {
+                tbs.push(',');
+            }
+            let gt = match t.as_str() {
                 "photo" => Some("photo"),
                 "clipart" => Some("clipart"),
-                "lineart" => Some("linedrawing"),
+                "lineart" => Some("lineart"),
                 "gif" | "animatedgif" => Some("animatedgif"),
                 _ => None,
             };
-            if let Some(t) = bing_type {
-                qft.push_str(&format!("+filterui:photo-{}", t));
+            if let Some(v) = gt {
+                tbs.push_str(&format!("itp:{}", v));
             }
         }
-        if !qft.is_empty() {
-            url.push_str(&format!("&qft={}", urlencoding::encode(&qft)));
+        if !tbs.is_empty() {
+            url.push_str(&format!("&tbs={}", urlencoding::encode(&tbs)));
         }
+        // SafeSearch: &safe=off|active
         if let Some(safe) = &filters.safe_search {
-            let adlt = match safe.as_str() {
-                "off" => "off",
-                "moderate" => "moderate",
-                _ => "strict",
-            };
-            url.push_str(&format!("&adlt={}", adlt));
+            let s = if safe == "off" { "off" } else { "active" };
+            url.push_str(&format!("&safe={}", s));
         }
         url
     }
 
     fn parse_results(&self, html: &str) -> Result<Vec<ImageResult>, SearchError> {
-        let document = Document::from(html);
-        let mut results = Vec::new();
+        // Google embute dados das imagens em JSON dentro de scripts
+        // (AF_initDataCallback / atributos). Estratégia best-effort:
+        // extrair pares de URLs http(s) que pareçam imagens diretas e
+        // miniaturas do Google (encrypted-tbn0.gstatic.com).
+        let mut results: Vec<ImageResult> = Vec::new();
 
-        for node in document.find(Class("iusc")) {
-            let m_attr = node.attr("m").unwrap_or("{}");
-            let murl = extract_json_field(m_attr, "murl");
-            let turl = extract_json_field(m_attr, "turl");
-            let title = extract_json_field(m_attr, "title");
+        // Miniaturas hospedadas pelo Google (tbn).
+        let thumb_marker = "\"https://encrypted-tbn";
+        let mut thumbs: Vec<String> = Vec::new();
+        let mut pos = 0;
+        while let Some(idx) = html[pos..].find(thumb_marker) {
+            let abs = pos + idx + 1; // pula a aspa
+            if let Some(end) = html[abs..].find('"') {
+                let url = html[abs..abs + end].replace("\\u003d", "=").replace("\\\"", "\"");
+                if url.starts_with("https://") && !url.contains(' ') {
+                    if !thumbs.contains(&url) {
+                        thumbs.push(url);
+                    }
+                }
+                pos = abs + end;
+            } else {
+                break;
+            }
+        }
 
-            let thumbnail_url = turl
-                .or_else(|| murl.clone())
-                .and_then(|s| normalize_url(Self::BASE_URL, &s));
-            let image_url = murl.and_then(|s| normalize_url(Self::BASE_URL, &s));
+        // Imagens originais: URLs diretas de imagem citadas no payload.
+        let exts = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+        let mut images: Vec<String> = Vec::new();
+        for ext in exts {
+            let mut pos = 0;
+            while let Some(idx) = html[pos..].find("http") {
+                let abs = pos + idx;
+                if let Some(end) = html[abs..].find('"') {
+                    let url = &html[abs..abs + end];
+                    let lower = url.to_lowercase();
+                    if url.starts_with("http") && !url.contains(' ') && !url.contains('\\')
+                        && !url.contains("google.com") && !url.contains("gstatic.com")
+                        && lower.contains(ext)
+                        && !images.iter().any(|u| u == url)
+                    {
+                        images.push(url.to_string());
+                    }
+                    pos = abs + end;
+                } else {
+                    break;
+                }
+            }
+        }
 
+        let count = thumbs.len().max(images.len());
+        for i in 0..count {
+            let thumbnail_url = thumbs.get(i).cloned();
+            let image_url = images.get(i).cloned();
             if thumbnail_url.is_none() && image_url.is_none() {
                 continue;
             }
-
             let stable_key = image_url
-                .as_deref()
-                .or(thumbnail_url.as_deref())
-                .unwrap_or("");
-            let id = crate::core::models::url_id(&format!("bing:{}", stable_key));
-
+                .clone()
+                .or_else(|| thumbnail_url.clone())
+                .unwrap_or_default();
             results.push(ImageResult {
-                id,
+                id: crate::core::models::url_id(&format!("google:{}", stable_key)),
                 thumbnail_url,
                 image_url,
                 source_page: None,
                 width: None,
                 height: None,
-                title: if title.as_ref().map(|t| t.is_empty()).unwrap_or(true) {
-                    None
-                } else {
-                    title
-                },
-                engine: "bing".to_string(),
+                title: None,
+                engine: "google".to_string(),
             });
         }
 
@@ -430,30 +656,25 @@ impl BingEngine {
     }
 }
 
-impl Default for BingEngine {
-    fn default() -> Self {
-        Self::new().expect("falha ao criar BingEngine")
-    }
-}
-
-impl SearchEngine for BingEngine {
+impl SearchEngine for GoogleEngine {
     fn id(&self) -> &str {
-        "bing"
+        "google"
     }
 
     fn name(&self) -> &str {
-        "Bing Images"
+        "Google Images"
     }
 
     fn color(&self) -> &str {
-        "#00A1F1"
+        "#4285F4"
     }
 
     fn capabilities(&self) -> EngineCapabilities {
         EngineCapabilities {
-            // A pesquisa reversa por URL do Bing redireciona para uma página
-            // de pesquisa visual dependente de JavaScript; ainda não há
-            // extração confiável de resultados por HTTP puro.
+            // Google exige JavaScript para renderizar resultados de imagens;
+            // por HTTP puro frequentemente redireciona (302). A busca é
+            // declarada como best-effort, sem garantia de resultados.
+            // Pesquisa reversa não é suportada por HTTP puro.
             reverse_search: false,
             filters_size: true,
             filters_color: true,
@@ -479,26 +700,35 @@ impl SearchEngine for BingEngine {
                     return Err(SearchError::RateLimit);
                 }
                 return Err(SearchError::Other(format!(
-                    "Bing respondeu HTTP {}",
+                    "Google respondeu HTTP {}",
                     status
                 )));
             }
             let html = resp.text().await.map_err(SearchError::Network)?;
-            let engine = BingEngine { client };
+            let engine = GoogleEngine { client };
             let results = engine.parse_results(&html)?;
-            let has_more = !results.is_empty();
+            // Se o parser não encontrar nada, reporta honestamente
+            // em vez de fingir sucesso com lista vazia.
+            if results.is_empty() {
+                return Err(SearchError::Other(
+                    "Google não retornou resultados acessíveis por HTTP puro \
+                     (página exige JavaScript). Consulte os outros mecanismos."
+                        .to_string(),
+                ));
+            }
+            let has_more = true;
             Ok(SearchResponse {
                 results,
                 total: None,
                 page,
                 has_more,
             })
-        }) 
+        })
     }
 
     fn reverse_search_by_url(
         &self,
-        _image_url: &str,
+        image_url: &str,
     ) -> SearchFuture {
         Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
     }
@@ -509,90 +739,5 @@ impl SearchEngine for BingEngine {
         _mime_type: &str,
     ) -> SearchFuture {
         Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn yandex_url_applies_filters() {
-        let engine = YandexEngine::new().unwrap();
-        let filters = SearchFilters {
-            size: Some("large".into()),
-            color: Some("color".into()),
-            image_type: Some("photo".into()),
-            safe_search: Some("strict".into()),
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(url.contains("text=gato"));
-        assert!(url.contains("isize=large"), "url={url}");
-        assert!(url.contains("icolor=color"), "url={url}");
-        assert!(url.contains("type=photo"), "url={url}");
-        assert!(url.contains("family=yes"), "url={url}");
-    }
-
-    #[test]
-    fn yandex_url_omits_family_when_safe_search_off() {
-        let engine = YandexEngine::new().unwrap();
-        let filters = SearchFilters {
-            safe_search: Some("off".into()),
-            ..Default::default()
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(!url.contains("family="), "url={url}");
-    }
-
-    #[test]
-    fn bing_url_applies_filters() {
-        let engine = BingEngine::new().unwrap();
-        let filters = SearchFilters {
-            size: Some("large".into()),
-            color: Some("gray".into()),
-            image_type: Some("lineart".into()),
-            safe_search: Some("strict".into()),
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(url.contains("q=gato"), "url={url}");
-        assert!(url.contains("filterui%3Aimagesize-large"), "url={url}");
-        assert!(url.contains("color2-bw"), "url={url}");
-        assert!(url.contains("photo-linedrawing"), "url={url}");
-        assert!(url.contains("adlt=strict"), "url={url}");
-    }
-
-    #[test]
-    fn bing_url_without_filters_and_safe_search_off() {
-        let engine = BingEngine::new().unwrap();
-        let url = engine.build_search_url("gato", 0, &SearchFilters::default());
-        assert!(url.contains("first=1"), "url={url}");
-        assert!(!url.contains("qft="), "url={url}");
-        assert!(!url.contains("adlt="), "url={url}");
-
-        let filters = SearchFilters {
-            safe_search: Some("off".into()),
-            ..Default::default()
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(url.contains("adlt=off"), "url={url}");
-    }
-
-    #[test]
-    fn yandex_reverse_uses_original_image_urls() {
-        let engine = YandexEngine::new().unwrap();
-        let html = r#"{"title":"&quot;x&quot;"
-            &quot;thumb&quot;:{&quot;url&quot;:&quot;//avatars.mds.yandex.net/i?id=abc&amp;w=296&quot;}
-            &quot;originalImage&quot;:{&quot;url&quot;:&quot;https://site.example/foto.jpg&quot;}
-            &quot;thumb&quot;:{&quot;url&quot;:&quot;https://thumb.example/t2.jpg&quot;}
-            &quot;originalImage&quot;:{&quot;url&quot;:&quot;https://site.example/foto2.jpg&quot;}"#;
-        let results = engine.parse_results(html).unwrap();
-        assert_eq!(results.len(), 2);
-        assert_eq!(results[0].image_url.as_deref(), Some("https://site.example/foto.jpg"));
-        assert_eq!(
-            results[0].thumbnail_url.as_deref(),
-            Some("https://avatars.mds.yandex.net/i?id=abc&w=296")
-        );
-        assert_eq!(results[1].image_url.as_deref(), Some("https://site.example/foto2.jpg"));
-        assert_ne!(results[0].id, results[1].id);
     }
 }

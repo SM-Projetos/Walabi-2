@@ -7,7 +7,7 @@
 use crate::core::models::{
     EngineCapabilities, SearchEngine, SearchError, SearchFilters, SearchResponse,
 };
-use crate::core::search_engine::{build_client, BingEngine, YandexEngine};
+use crate::core::search_engine::{build_client, DuckDuckEngine, GoogleEngine, YandexEngine};
 use std::sync::Arc;
 use tokio::task::JoinSet;
 
@@ -15,7 +15,8 @@ use tokio::task::JoinSet;
 pub fn available_engines() -> Vec<Arc<dyn SearchEngine>> {
     vec![
         Arc::new(YandexEngine::new().expect("falha ao criar YandexEngine")),
-        Arc::new(BingEngine::new().expect("falha ao criar BingEngine")),
+        Arc::new(GoogleEngine::new().expect("falha ao criar GoogleEngine")),
+        Arc::new(DuckDuckEngine::new().expect("falha ao criar DuckDuckEngine")),
     ]
 }
 
@@ -104,11 +105,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn available_engines_returns_two() {
+    fn available_engines_returns_three() {
         let engines = available_engines();
-        assert_eq!(engines.len(), 2);
-        assert_eq!(engines[0].id(), "yandex");
-        assert_eq!(engines[1].id(), "bing");
+        assert_eq!(engines.len(), 3);
+        let ids: Vec<&str> = engines.iter().map(|e| e.id()).collect();
+        assert!(ids.contains(&"yandex"));
+        assert!(ids.contains(&"google"));
+        assert!(ids.contains(&"duckduckgo"));
     }
 
     #[test]
@@ -118,6 +121,7 @@ mod tests {
             .iter()
             .map(|e| e.id().to_string())
             .collect();
+        // Apenas Yandex suporta reverso por URL entre os mecanismos atuais
         assert_eq!(with_reverse, vec!["yandex"]);
     }
 }
