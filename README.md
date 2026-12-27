@@ -1,6 +1,6 @@
 # Walabi
 
-Aplicativo desktop Linux de pesquisa e organização de imagens, construído em **Rust + Slint**. Permite pesquisar simultaneamente em **Yandex Images** e **Bing Images**, comparar resultados em duas colunas independentes, expandir imagens dentro da própria coluna, baixar arquivos originais, fazer pesquisa reversa, organizar favoritos e coleções, e proteger coleções com criptografia real.
+Aplicativo desktop Linux de pesquisa e organização de imagens, construído em **Rust + Slint**. Permite pesquisar simultaneamente em **Yandex Images**, **Google Images** e **DuckDuckGo Images**, comparar resultados em três colunas independentes, expandir imagens dentro da própria coluna, baixar arquivos originais, fazer pesquisa reversa, organizar favoritos e coleções, e proteger coleções com criptografia real.
 
 ---
 
@@ -26,7 +26,7 @@ Aplicativo desktop Linux de pesquisa e organização de imagens, construído em 
 
 O **Walabi** é uma ferramenta de pesquisa e organização de imagens, não um navegador convencional, editor de imagens ou player de mídia. Seu foco é funcionar como uma central de pesquisa e organização de referências visuais.
 
-Os mecanismos de pesquisa iniciais são **Yandex Images** (coluna esquerda, identificação em amarelo/laranja) e **Bing Images** (coluna direita, identificação em azul).
+Os mecanismos de pesquisa iniciais são **Yandex Images** (coluna esquerda, identificação em amarelo/laranja), **Google Images** (coluna central, identificação em azul) e **DuckDuckGo Images** (coluna direita, identificação em azul).
 
 A pesquisa é feita por meio de requisições HTTP assíncronas e extração de HTML disponibilizado publicamente, sem depender de APIs pagas ou chaves comerciais.
 
@@ -36,10 +36,10 @@ A pesquisa é feita por meio de requisições HTTP assíncronas e extração de 
 
 | Área | Recursos |
 |------|----------|
-| **Interface** | Janela sem moldura do sistema com borda customizada (cantos arredondados, estilo Gamefic), barra de título própria (minimizar/maximizar/fechar), tema escuro padrão, janela inicial 1920 × 1080, barra lateral recolhível e ajustável, duas colunas lado a lado |
-| **Pesquisa** | Barra de pesquisa compartilhada, Enter para executar, pesquisa simultânea em Yandex e Bing, exibição progressiva, estados de carregamento/erro/contador/paginação independentes |
-| **Rolagem** | Cada coluna tem sua própria área de rolagem vertical; rolar uma não afeta a outra |
-| **Resultados** | Grades responsivas de miniaturas, identificação visual por mecanismo (amarelo para Yandex, azul para Bing) |
+| **Interface** | Janela sem moldura do sistema com borda customizada (cantos arredondados, estilo Gamefic), barra de título própria (minimizar/maximizar/fechar), tema escuro padrão, janela inicial 1920 × 1080, barra lateral recolhível e ajustável, três colunas lado a lado |
+| **Pesquisa** | Barra de pesquisa compartilhada, Enter para executar, pesquisa simultânea em Yandex, Google e DuckDuckGo, exibição progressiva, estados de carregamento/erro/contador/paginação independentes |
+| **Rolagem** | Cada coluna tem sua própria área de rolagem vertical; rolar uma não afeta as outras |
+| **Resultados** | Grades responsivas de miniaturas, identificação visual por mecanismo (amarelo para Yandex, azul para Google, azul para DuckDuckGo) |
 | **Expansão** | Clique em uma miniatura expande a imagem dentro da própria coluna, deslocando os demais itens para baixo (sem modal, sem nova janela) |
 | **Ações na imagem** | Download original, pesquisa reversa, copiar URL, favoritar |
 | **Download** | Imagem original validada salva por padrão em `~/Downloads/Walabi` (nunca usa miniatura como original) |
@@ -61,7 +61,7 @@ O Walabi segue a identidade visual do Gamefic:
 - **Janela sem moldura do sistema:** não há barra de título, botões de minimizar/maximizar/fechar nem bordas do sistema operacional. Toda a janela é desenhada pelo próprio aplicativo.
 - **Borda customizada:** container com `border-radius: 18px` e `clip: true`, conferindo cantos arredondados à janela.
 - **Barra de título própria:** com o nome do aplicativo, botões de minimizar, maximizar e fechar com efeito de hover, e área de arraste para mover a janela.
-- **Tema escuro padrão:** cores `#0d0d0d` (fundo), `#161616` (painéis), `#1e1e1e` (cards), com destaques amarelo (`#ffcc00` para Yandex) e azul (`#00a1f1` para Bing).
+- **Tema escuro padrão:** cores `#0d0d0d` (fundo), `#161616` (painéis), `#1e1e1e` (cards), com destaques amarelo (`#ffcc00` para Yandex), azul (`#4285F4` para Google) e azul (`#00ABEE` para DuckDuckGo).
 
 ---
 
@@ -147,7 +147,7 @@ src/
 └── core/
     ├── mod.rs           # Módulos do núcleo
     ├── models.rs        # ImageResult, SearchEngine trait, SearchFilters, SearchError, EngineCapabilities
-    ├── search_engine.rs # Adaptadores YandexEngine e BingEngine (scraping HTTP)
+    ├── search_engine.rs # Adaptadores YandexEngine, GoogleEngine e DuckDuckEngine (scraping HTTP)
     ├── search.rs        # Orquestração concorrente (JoinSet), search_all, reverse_search_all_by_url
     └── ui/              # Interface Slint (arquivos .slint)
 ```
@@ -164,7 +164,7 @@ src/
 - Tema escuro com paleta de cores definida globalmente (`Theme`)
 - Barra lateral esquerda com navegação (Pesquisar, Favoritos, Coleções, Histórico, Configurações)
 - Barra lateral recolhível/expansível com divisória arrastável
-- Duas colunas lado a lado (Yandex esquerda, Bing direita) com rolagem independente
+- Três colunas lado a lado (Yandex esquerda, Google centro, DuckDuckGo direita) com rolagem independente
 - Expansão de imagem dentro da coluna de origem
 - Botões de ação abaixo da imagem ampliada
 
@@ -235,7 +235,7 @@ A implementação segue a ordem recomendada no `AGENTS.md`, priorizando a valida
 4. Não realizar download silencioso de miniaturas como se fossem originais.
 5. Não tratar ocultação visual como criptografia.
 6. Não misturar favoritos com coleções.
-7. Não compartilhar a rolagem entre Yandex e Bing.
+7. Não compartilhar a rolagem entre Yandex, Google e DuckDuckGo.
 8. Não reintroduzir o painel central permanente de imagem.
 9. Não bloquear a interface durante operações de rede.
 10. Não presumir que o scraping dos mecanismos será estável sem uma prova de conceito real.
