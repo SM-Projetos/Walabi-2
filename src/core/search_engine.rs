@@ -71,7 +71,7 @@ impl YandexEngine {
         Ok(Self { client: build_client()? })
     }
 
-    const BASE_URL: &'static str = "https://yandex.com/images/search";
+    const BASE_URL: &'static str = "https://yandex.ru/images/search";
 
     fn build_search_url(&self, query: &str, page: usize, filters: &SearchFilters) -> String {
         let mut url = format!(
@@ -93,53 +93,90 @@ impl YandexEngine {
     }
 
     fn parse_results(&self, html: &str) -> Result<Vec<ImageResult>, SearchError> {
-        let document = Document::from(html);
         let mut results = Vec::new();
 
-        for node in document.find(Class("serp-item")) {
-            let id = crate::core::models::url_id(&format!("{:?}", node));
+        // Yandex agora embute os dados em JSON dentro do HTML.
+        // Extrair miniaturas: "thumb":{"url":"..."
+        // Extrair originais: "origUrl":"..."
+        let mut thumbs: Vec<String> = Vec::new();
+        let mut origs: Vec<String> = Vec::new();
+        let mut titles: Vec<String> = Vec::new();
 
-            let thumbnail = node
-                .find(Class("serp-item__thumb"))
-                .filter_map(|n| n.attr("src"))
-                .next()
-                .or_else(|| {
-                    node.find(Name("img"))
-                        .filter_map(|n| n.attr("src"))
-                        .next()
-                })
-                .and_then(|s| normalize_url(Self::BASE_URL, s));
+        // Coletar todas as URLs de miniatura
+        let mut search_pos = 0;
+        let thumb_marker = "&quot;thumb&quot;:{&quot;url&quot;:&quot;";
+        while let Some(idx) = html[search_pos..].find(thumb_marker) {
+            let abs = search_pos + idx + thumb_marker.len();
+            if let Some(end) = html[abs..].find("&quot;") {
+                let mut url = html[abs..abs + end].to_string();
+                url = url.replace("&amp;", "&");
+                thumbs.push(url);
+                search_pos = abs + end;
+            } else {
+                break;
+            }
+        }
 
-            let image_url = node
-                .find(Class("serp-item__link"))
-                .filter_map(|n| n.attr("href"))
-                .next()
-                .or_else(|| {
-                    node.find(Name("a"))
-                        .filter_map(|n| n.attr("href"))
-                        .next()
-                })
-                .and_then(|s| normalize_url(Self::BASE_URL, s));
+        // Coletar todas as URLs originais
+        search_pos = 0;
+        let orig_marker = "&quot;origUrl&quot;:&quot;";
+        while let Some(idx) = html[search_pos..].find(orig_marker) {
+            let abs = search_pos + idx + orig_marker.len();
+            if let Some(end) = html[abs..].find("&quot;") {
+                let mut url = html[abs..abs + end].to_string();
+                url = url.replace("&amp;", "&");
+                url = url.replace("\\u0026", "&");
+                origs.push(url);
+                search_pos = abs + end;
+            } else {
+                break;
+            }
+        }
 
-            let title = node
-                .find(Class("serp-item__title"))
-                .map(|n| n.text())
-                .next()
-                .or_else(|| {
-                    node.find(Name("img"))
-                        .filter_map(|n| n.attr("alt").map(|s| s.to_string()))
-                        .next()
-                });
+        // Coletar títulos (alt)
+        search_pos = 0;
+        let alt_marker = "&quot;alt&quot;:&quot;";
+        while let Some(idx) = html[search_pos..].find(alt_marker) {
+            let abs = search_pos + idx + alt_marker.len();
+            if let Some(end) = html[abs..].find("&quot;") {
+                let t = html[abs..abs + end].to_string();
+                titles.push(t);
+                search_pos = abs + end;
+            } else {
+                break;
+            }
+        }
 
-            if thumbnail.is_none() && image_url.is_none() {
+        let count = thumbs.len().max(origs.len());
+        for i in 0..count {
+            let thumb = thumbs.get(i).cloned();
+            let orig = origs.get(i).cloned();
+            let title = titles.get(i).cloned();
+
+            let thumbnail_url = thumb.map(|s| {
+                if s.starts_with("//") {
+                    format!("https:{}", s)
+                } else {
+                    s
+                }
+            });
+            let image_url = orig.map(|s| {
+                if s.starts_with("//") {
+                    format!("https:{}", s)
+                } else {
+                    s
+                }
+            });
+
+            if thumbnail_url.is_none() && image_url.is_none() {
                 continue;
             }
 
             results.push(ImageResult {
-                id,
-                thumbnail_url: thumbnail,
-                source_page: image_url.clone(),
+                id: crate::core::models::url_id(&format!("{:?}-{}", thumbnail_url, i)),
+                thumbnail_url,
                 image_url,
+                source_page: None,
                 width: None,
                 height: None,
                 title: if title.as_ref().map(|t| t.is_empty()).unwrap_or(true) {
@@ -286,7 +323,7 @@ impl BingEngine {
         let document = Document::from(html);
         let mut results = Vec::new();
 
-        for node in document.find(Class("ius")) {
+        for node in document.find(Class("iusc")) {
             let id = crate::core::models::url_id(&format!("{:?}", node));
 
             let m_attr = node.attr("m").unwrap_or("{}");
