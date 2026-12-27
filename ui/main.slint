@@ -509,8 +509,8 @@ export component MainWindow inherits Window {
     in-out property <int> filter-size-index: 0;
     in-out property <int> filter-color-index: 0;
     in-out property <int> filter-type-index: 0;
-    // SafeSearch: 0 = desativado, 1 = moderado, 2 = ativado
-    in-out property <int> safe-search-index: 0;
+    // SafeSearch: false = desativado, true = ativado
+    in-out property <bool> safe-search: false;
 
     // Expansão inline independente por coluna
     in-out property <int> expanded-yandex-index: -1;
@@ -884,18 +884,14 @@ export component MainWindow inherits Window {
                                         vertical-alignment: center;
                                     }
 
-                                    ComboBox {
-                                        min-width: 130px;
-                                        preferred-width: 130px;
-                                        horizontal-stretch: 0;
-                                        model: ["Desativado", "Moderado", "Ativado"];
-                                        current-index <=> root.safe-search-index;
-                                        selected(v) => { root.filters-changed(); }
+                                    Switch {
+                                        checked <=> root.safe-search;
+                                        toggled => { root.filters-changed(); }
                                     }
 
                                     Text {
-                                        text: ["Desativado", "Moderado", "Ativado"][root.safe-search-index];
-                                        color: root.safe-search-index == 0 ? Theme.text-muted : Theme.accent-yandex;
+                                        text: root.safe-search ? "Ativado" : "Desativado";
+                                        color: root.safe-search ? Theme.accent-yandex : Theme.text-muted;
                                         font-size: 13px;
                                         vertical-alignment: center;
                                     }
@@ -925,7 +921,7 @@ export component MainWindow inherits Window {
                                                 root.filter-size-index = 0;
                                                 root.filter-color-index = 0;
                                                 root.filter-type-index = 0;
-                                                root.safe-search-index = 0;
+                                                root.safe-search = false;
                                                 root.filters-changed();
                                             }
                                         }

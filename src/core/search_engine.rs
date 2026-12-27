@@ -578,28 +578,6 @@ mod tests {
     }
 
     #[test]
-    fn yandex_url_safe_search_moderate_adds_family() {
-        let engine = YandexEngine::new().unwrap();
-        let filters = SearchFilters {
-            safe_search: Some("moderate".into()),
-            ..Default::default()
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(url.contains("family=yes"), "url={url}");
-    }
-
-    #[test]
-    fn bing_url_safe_search_moderate_uses_adlt_moderate() {
-        let engine = BingEngine::new().unwrap();
-        let filters = SearchFilters {
-            safe_search: Some("moderate".into()),
-            ..Default::default()
-        };
-        let url = engine.build_search_url("gato", 0, &filters);
-        assert!(url.contains("adlt=moderate"), "url={url}");
-    }
-
-    #[test]
     fn yandex_reverse_uses_original_image_urls() {
         let engine = YandexEngine::new().unwrap();
         let html = r#"{"title":"&quot;x&quot;"

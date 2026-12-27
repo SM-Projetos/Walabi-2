@@ -96,11 +96,11 @@ fn filters_from_ui(w: &MainWindow) -> SearchFilters {
         3 => Some("lineart".to_string()),
         _ => None,
     };
-    let safe_search = match w.get_safe_search_index() {
-        1 => Some("moderate".to_string()),
-        2 => Some("strict".to_string()),
-        _ => Some("off".to_string()),
-    };
+    let safe_search = Some(if w.get_safe_search() {
+        "strict".to_string()
+    } else {
+        "off".to_string()
+    });
 
     SearchFilters {
         size,
