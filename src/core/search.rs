@@ -114,8 +114,10 @@ mod tests {
     #[test]
     fn engine_capabilities_reverse() {
         let engines = available_engines();
-        for e in &engines {
-            assert!(e.capabilities().reverse_search);
-        }
+        let with_reverse: Vec<String> = engines_with_reverse(&engines)
+            .iter()
+            .map(|e| e.id().to_string())
+            .collect();
+        assert_eq!(with_reverse, vec!["yandex"]);
     }
 }

@@ -5622,6 +5622,7 @@ dependencies = [
 name = "walabi"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "argon2",
  "base64 0.21.7",
  "chacha20poly1305",

@@ -20,6 +20,7 @@ thiserror = "1.0"
 select = "0.5"
 urlencoding = "2.1"
 chacha20poly1305 = "0.11.0"
+arboard = { version = "3.7", default-features = false }
 
 [build-dependencies]
 slint-build = "1.19.1"

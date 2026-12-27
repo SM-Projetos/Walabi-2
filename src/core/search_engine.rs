@@ -125,7 +125,9 @@ impl YandexEngine {
             }
         }
 
-        // Coletar todas as URLs originais
+        // Coletar todas as URLs originais.
+        // Na busca normal os itens trazem "origUrl"; na pesquisa reversa
+        // (cbirSites) a URL original fica em "originalImage":{"url":"..."}.
         search_pos = 0;
         let orig_marker = "&quot;origUrl&quot;:&quot;";
         while let Some(idx) = html[search_pos..].find(orig_marker) {
@@ -138,6 +140,22 @@ impl YandexEngine {
                 search_pos = abs + end;
             } else {
                 break;
+            }
+        }
+        if origs.is_empty() {
+            search_pos = 0;
+            let orig_img_marker = "&quot;originalImage&quot;:{&quot;url&quot;:&quot;";
+            while let Some(idx) = html[search_pos..].find(orig_img_marker) {
+                let abs = search_pos + idx + orig_img_marker.len();
+                if let Some(end) = html[abs..].find("&quot;") {
+                    let mut url = html[abs..abs + end].to_string();
+                    url = url.replace("&amp;", "&");
+                    url = url.replace("\\u0026", "&");
+                    origs.push(url);
+                    search_pos = abs + end;
+                } else {
+                    break;
+                }
             }
         }
 
@@ -180,8 +198,12 @@ impl YandexEngine {
                 continue;
             }
 
+            let stable_key = image_url
+                .as_deref()
+                .or(thumbnail_url.as_deref())
+                .unwrap_or("");
             results.push(ImageResult {
-                id: crate::core::models::url_id(&format!("{:?}-{}", thumbnail_url, i)),
+                id: crate::core::models::url_id(&format!("yandex:{}", stable_key)),
                 thumbnail_url,
                 image_url,
                 source_page: None,
@@ -361,8 +383,6 @@ impl BingEngine {
         let mut results = Vec::new();
 
         for node in document.find(Class("iusc")) {
-            let id = crate::core::models::url_id(&format!("{:?}", node));
-
             let m_attr = node.attr("m").unwrap_or("{}");
             let murl = extract_json_field(m_attr, "murl");
             let turl = extract_json_field(m_attr, "turl");
@@ -376,6 +396,12 @@ impl BingEngine {
             if thumbnail_url.is_none() && image_url.is_none() {
                 continue;
             }
+
+            let stable_key = image_url
+                .as_deref()
+                .or(thumbnail_url.as_deref())
+                .unwrap_or("");
+            let id = crate::core::models::url_id(&format!("bing:{}", stable_key));
 
             results.push(ImageResult {
                 id,
@@ -418,7 +444,10 @@ impl SearchEngine for BingEngine {
 
     fn capabilities(&self) -> EngineCapabilities {
         EngineCapabilities {
-            reverse_search: true,
+            // A pesquisa reversa por URL do Bing redireciona para uma página
+            // de pesquisa visual dependente de JavaScript; ainda não há
+            // extração confiável de resultados por HTTP puro.
+            reverse_search: false,
             filters_size: true,
             filters_color: true,
             filters_type: true,
@@ -462,25 +491,9 @@ impl SearchEngine for BingEngine {
 
     fn reverse_search_by_url(
         &self,
-        image_url: &str,
+        _image_url: &str,
     ) -> SearchFuture {
-        let client = self.client.clone();
-        let base = Self::BASE_URL.to_string();
-        let encoded = urlencoding::encode(image_url).to_string();
-        Box::pin(async move {
-            let url = format!("{}?q={}", base, encoded);
-            let resp = client.get(&url).send().await.map_err(SearchError::Network)?;
-            let html = resp.text().await.map_err(SearchError::Network)?;
-            let engine = BingEngine { client };
-            let results = engine.parse_results(&html)?;
-            let has_more = !results.is_empty();
-            Ok(SearchResponse {
-                results,
-                total: None,
-                page: 1,
-                has_more,
-            })
-        }) 
+        Box::pin(async move { Err(SearchError::Unsupported) }) as SearchFuture
     }
 
     fn reverse_search_by_file(
@@ -545,6 +558,7 @@ mod tests {
     fn bing_url_without_filters_and_safe_search_off() {
         let engine = BingEngine::new().unwrap();
         let url = engine.build_search_url("gato", 0, &SearchFilters::default());
+        assert!(url.contains("first=1"), "url={url}");
         assert!(!url.contains("qft="), "url={url}");
         assert!(!url.contains("adlt="), "url={url}");
 
@@ -554,5 +568,24 @@ mod tests {
         };
         let url = engine.build_search_url("gato", 0, &filters);
         assert!(url.contains("adlt=off"), "url={url}");
+    }
+
+    #[test]
+    fn yandex_reverse_uses_original_image_urls() {
+        let engine = YandexEngine::new().unwrap();
+        let html = r#"{"title":"&quot;x&quot;"
+            &quot;thumb&quot;:{&quot;url&quot;:&quot;//avatars.mds.yandex.net/i?id=abc&amp;w=296&quot;}
+            &quot;originalImage&quot;:{&quot;url&quot;:&quot;https://site.example/foto.jpg&quot;}
+            &quot;thumb&quot;:{&quot;url&quot;:&quot;https://thumb.example/t2.jpg&quot;}
+            &quot;originalImage&quot;:{&quot;url&quot;:&quot;https://site.example/foto2.jpg&quot;}"#;
+        let results = engine.parse_results(html).unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].image_url.as_deref(), Some("https://site.example/foto.jpg"));
+        assert_eq!(
+            results[0].thumbnail_url.as_deref(),
+            Some("https://avatars.mds.yandex.net/i?id=abc&w=296")
+        );
+        assert_eq!(results[1].image_url.as_deref(), Some("https://site.example/foto2.jpg"));
+        assert_ne!(results[0].id, results[1].id);
     }
 }
