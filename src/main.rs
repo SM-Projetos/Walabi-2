@@ -232,8 +232,8 @@ fn set_column_models(
         w.set_yandex_results_before(before);
         w.set_yandex_results_after(after);
     } else {
-        w.set_bing_results_before(before);
-        w.set_bing_results_after(after);
+        w.set_google_results_before(before);
+        w.set_google_results_after(after);
     }
 }
 
@@ -274,9 +274,9 @@ fn set_expanded_header(
         w.set_expanded_yandex_title(title);
         w.set_expanded_yandex_thumbnail(thumbnail);
     } else {
-        w.set_expanded_bing_index(index);
-        w.set_expanded_bing_title(title);
-        w.set_expanded_bing_thumbnail(thumbnail);
+        w.set_expanded_google_index(index);
+        w.set_expanded_google_title(title);
+        w.set_expanded_google_thumbnail(thumbnail);
     }
 }
 
