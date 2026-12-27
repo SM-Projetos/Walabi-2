@@ -1023,6 +1023,10 @@ export component MainWindow inherits Window {
                                                             root.yandex-scroll-load-pos = scroll_position;
                                                             root.load-more-requested(0);
                                                         }
+                                                    } else if (root.yandex-scroll-load-pos == 0px) {
+                                                        // Conteúdo cabe na tela mas ainda há mais resultados
+                                                        root.yandex-scroll-load-pos = -1px;
+                                                        root.load-more-requested(0);
                                                     }
                                                 }
                                             }
@@ -1228,6 +1232,10 @@ export component MainWindow inherits Window {
                                                             root.bing-scroll-load-pos = scroll_position;
                                                             root.load-more-requested(1);
                                                         }
+                                                    } else if (root.bing-scroll-load-pos == 0px) {
+                                                        // Conteúdo cabe na tela mas ainda há mais resultados
+                                                        root.bing-scroll-load-pos = -1px;
+                                                        root.load-more-requested(1);
                                                     }
                                                 }
                                             }
