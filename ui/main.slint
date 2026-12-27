@@ -1013,14 +1013,14 @@ export component MainWindow inherits Window {
 
                                             scrolled => {
                                                 // Rolagem infinita com pré-carregamento:
-                                                // carrega quando o usuário rolou 70% do conteúdo,
-                                                // não só quando chega no final.
+                                                // carrega quando o usuário rolou 60% do conteúdo.
                                                 if (root.yandex-has-more && !root.yandex-loading) {
                                                     let max_scroll = self.content-height - self.visible-height;
                                                     if (max_scroll > 0) {
-                                                        let scroll_percent = -self.content-y / max_scroll;
-                                                        if (scroll_percent > 0.70 && -self.content-y > root.yandex-scroll-load-pos + 50px) {
-                                                            root.yandex-scroll-load-pos = -self.content-y;
+                                                        let scroll_position = -self.content-y;
+                                                        let scroll_percent = scroll_position / max_scroll;
+                                                        if (scroll_percent > 0.60 && scroll_position > root.yandex-scroll-load-pos + 50px) {
+                                                            root.yandex-scroll-load-pos = scroll_position;
                                                             root.load-more-requested(0);
                                                         }
                                                     }
@@ -1218,13 +1218,14 @@ export component MainWindow inherits Window {
 
                                             scrolled => {
                                                 // Rolagem infinita com pré-carregamento:
-                                                // carrega quando o usuário rolou 70% do conteúdo.
+                                                // carrega quando o usuário rolou 60% do conteúdo.
                                                 if (root.bing-has-more && !root.bing-loading) {
                                                     let max_scroll = self.content-height - self.visible-height;
                                                     if (max_scroll > 0) {
-                                                        let scroll_percent = -self.content-y / max_scroll;
-                                                        if (scroll_percent > 0.70 && -self.content-y > root.bing-scroll-load-pos + 50px) {
-                                                            root.bing-scroll-load-pos = -self.content-y;
+                                                        let scroll_position = -self.content-y;
+                                                        let scroll_percent = scroll_position / max_scroll;
+                                                        if (scroll_percent > 0.60 && scroll_position > root.bing-scroll-load-pos + 50px) {
+                                                            root.bing-scroll-load-pos = scroll_position;
                                                             root.load-more-requested(1);
                                                         }
                                                     }
