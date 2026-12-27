@@ -17,7 +17,8 @@ use walabi::core::models::{ImageResult, SearchEngine, SearchError, SearchFilters
 use walabi::core::search::{available_engines, engines_with_reverse, reverse_search_all_by_url};
 
 const ENGINE_YANDEX: usize = 0;
-const ENGINE_BING: usize = 1;
+const ENGINE_GOOGLE: usize = 1;
+const ENGINE_DUCKDUCKGO: usize = 2;
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 
 /// Gera identificadores únicos para cada requisição (pesquisa, carregamento de
@@ -56,14 +57,14 @@ struct EngineState {
 }
 
 struct AppState {
-    engines: [EngineState; 2],
+    engines: [EngineState; 3],
     last_expanded: Option<usize>,
 }
 
 impl AppState {
     fn new() -> Self {
         Self {
-            engines: [EngineState::default(), EngineState::default()],
+            engines: [EngineState::default(), EngineState::default(), EngineState::default()],
             last_expanded: None,
         }
     }
@@ -124,10 +125,11 @@ fn user_error(err: &SearchError) -> String {
 }
 
 fn color_for_engine_name(engine: &str) -> slint::Color {
-    if engine == "yandex" {
-        slint::Color::from_rgb_u8(255, 204, 0)
-    } else {
-        slint::Color::from_rgb_u8(0, 161, 241)
+    match engine {
+        "yandex" => slint::Color::from_rgb_u8(255, 204, 0),
+        "google" => slint::Color::from_rgb_u8(66, 133, 244),
+        "duckduckgo" => slint::Color::from_rgb_u8(00, 171, 236),
+        _ => slint::Color::from_rgb_u8(0, 161, 241)
     }
 }
 
@@ -172,44 +174,49 @@ fn ui_item_to_result(item: &UiItem) -> SearchResult {
 // ---------- Helpers de propriedades por mecanismo ----------
 
 fn set_engine_loading(w: &MainWindow, engine: usize, loading: bool) {
-    if engine == ENGINE_YANDEX {
-        w.set_yandex_loading(loading);
-    } else {
-        w.set_bing_loading(loading);
+    match engine {
+        ENGINE_YANDEX => w.set_yandex_loading(loading),
+        ENGINE_GOOGLE => w.set_google_loading(loading),
+        ENGINE_DUCKDUCKGO => w.set_duckduckgo_loading(loading),
+        _ => {}
     }
 }
 
 fn set_engine_error(w: &MainWindow, engine: usize, msg: &str) {
     let msg: SharedString = msg.to_string().into();
-    if engine == ENGINE_YANDEX {
-        w.set_yandex_error(msg);
-    } else {
-        w.set_bing_error(msg);
+    match engine {
+        ENGINE_YANDEX => w.set_yandex_error(msg),
+        ENGINE_GOOGLE => w.set_google_error(msg),
+        ENGINE_DUCKDUCKGO => w.set_duckduckgo_error(msg),
+        _ => {}
     }
 }
 
 fn set_engine_count(w: &MainWindow, engine: usize, count: i32) {
-    if engine == ENGINE_YANDEX {
-        w.set_yandex_count(count);
-    } else {
-        w.set_bing_count(count);
+    match engine {
+        ENGINE_YANDEX => w.set_yandex_count(count),
+        ENGINE_GOOGLE => w.set_google_count(count),
+        ENGINE_DUCKDUCKGO => w.set_duckduckgo_count(count),
+        _ => {}
     }
 }
 
 fn set_engine_has_more(w: &MainWindow, engine: usize, has_more: bool) {
-    if engine == ENGINE_YANDEX {
-        w.set_yandex_has_more(has_more);
-    } else {
-        w.set_bing_has_more(has_more);
+    match engine {
+        ENGINE_YANDEX => w.set_yandex_has_more(has_more),
+        ENGINE_GOOGLE => w.set_google_has_more(has_more),
+        ENGINE_DUCKDUCKGO => w.set_duckduckgo_has_more(has_more),
+        _ => {}
     }
 }
 
 /// Reseta a posição de controle de rolagem infinita de um mecanismo.
 fn reset_scroll_load_pos(w: &MainWindow, engine: usize) {
-    if engine == ENGINE_YANDEX {
-        w.set_yandex_scroll_load_pos(0.0);
-    } else {
-        w.set_bing_scroll_load_pos(0.0);
+    match engine {
+        ENGINE_YANDEX => w.set_yandex_scroll_load_pos(0.0),
+        ENGINE_GOOGLE => w.set_google_scroll_load_pos(0.0),
+        ENGINE_DUCKDUCKGO => w.set_duckduckgo_scroll_load_pos(0.0),
+        _ => {}
     }
 }
 
@@ -275,68 +282,91 @@ fn set_expanded_header(
 
 fn set_expanded_status(w: &MainWindow, engine: usize, msg: &str) {
     let msg: SharedString = msg.to_string().into();
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_status(msg);
-    } else {
-        w.set_expanded_bing_status(msg);
+    match engine {
+        ENGINE_YANDEX => w.set_expanded_yandex_status(msg),
+        ENGINE_GOOGLE => w.set_expanded_google_status(msg),
+        ENGINE_DUCKDUCKGO => w.set_expanded_duckduckgo_status(msg),
+        _ => {}
     }
 }
 
 fn set_expanded_favorite_ui(w: &MainWindow, engine: usize, favorite: bool) {
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_favorite(favorite);
-    } else {
-        w.set_expanded_bing_favorite(favorite);
+    match engine {
+        ENGINE_YANDEX => w.set_expanded_yandex_favorite(favorite),
+        ENGINE_GOOGLE => w.set_expanded_google_favorite(favorite),
+        ENGINE_DUCKDUCKGO => w.set_expanded_duckduckgo_favorite(favorite),
+        _ => {}
     }
 }
 
 fn set_expanded_image_loading(w: &MainWindow, engine: usize, loading: bool, note: &str) {
     let note: SharedString = note.to_string().into();
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_image_loading(loading);
-        w.set_expanded_yandex_image_note(note);
-    } else {
-        w.set_expanded_bing_image_loading(loading);
-        w.set_expanded_bing_image_note(note);
+    match engine {
+        ENGINE_YANDEX => {
+            w.set_expanded_yandex_image_loading(loading);
+            w.set_expanded_yandex_image_note(note);
+        }
+        ENGINE_GOOGLE => {
+            w.set_expanded_google_image_loading(loading);
+            w.set_expanded_google_image_note(note);
+        }
+        ENGINE_DUCKDUCKGO => {
+            w.set_expanded_duckduckgo_image_loading(loading);
+            w.set_expanded_duckduckgo_image_note(note);
+        }
+        _ => {}
     }
 }
 
 fn set_expanded_image_loaded(w: &MainWindow, engine: usize, image: slint::Image) {
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_image(image);
-        w.set_expanded_yandex_image_loaded(true);
-        w.set_expanded_yandex_image_loading(false);
-        w.set_expanded_yandex_image_note("".into());
-    } else {
-        w.set_expanded_bing_image(image);
-        w.set_expanded_bing_image_loaded(true);
-        w.set_expanded_bing_image_loading(false);
-        w.set_expanded_bing_image_note("".into());
+    match engine {
+        ENGINE_YANDEX => {
+            w.set_expanded_yandex_image(image);
+            w.set_expanded_yandex_image_loaded(true);
+            w.set_expanded_yandex_image_loading(false);
+            w.set_expanded_yandex_image_note("".into());
+        }
+        ENGINE_GOOGLE => {
+            w.set_expanded_google_image(image);
+            w.set_expanded_google_image_loaded(true);
+            w.set_expanded_google_image_loading(false);
+            w.set_expanded_google_image_note("".into());
+        }
+        ENGINE_DUCKDUCKGO => {
+            w.set_expanded_duckduckgo_image(image);
+            w.set_expanded_duckduckgo_image_loaded(true);
+            w.set_expanded_duckduckgo_image_loading(false);
+            w.set_expanded_duckduckgo_image_note("".into());
+        }
+        _ => {}
     }
 }
 
 fn set_reverse_loading(w: &MainWindow, engine: usize, loading: bool) {
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_reverse_loading(loading);
-    } else {
-        w.set_expanded_bing_reverse_loading(loading);
+    match engine {
+        ENGINE_YANDEX => w.set_expanded_yandex_reverse_loading(loading),
+        ENGINE_GOOGLE => w.set_expanded_google_reverse_loading(loading),
+        ENGINE_DUCKDUCKGO => w.set_expanded_duckduckgo_reverse_loading(loading),
+        _ => {}
     }
 }
 
 fn set_reverse_note(w: &MainWindow, engine: usize, note: &str) {
     let note: SharedString = note.to_string().into();
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_reverse_note(note);
-    } else {
-        w.set_expanded_bing_reverse_note(note);
+    match engine {
+        ENGINE_YANDEX => w.set_expanded_yandex_reverse_note(note),
+        ENGINE_GOOGLE => w.set_expanded_google_reverse_note(note),
+        ENGINE_DUCKDUCKGO => w.set_expanded_duckduckgo_reverse_note(note),
+        _ => {}
     }
 }
 
 fn set_reverse_results(w: &MainWindow, engine: usize, model: ModelRc<SearchResult>) {
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_reverse_results(model);
-    } else {
-        w.set_expanded_bing_reverse_results(model);
+    match engine {
+        ENGINE_YANDEX => w.set_expanded_yandex_reverse_results(model),
+        ENGINE_GOOGLE => w.set_expanded_google_reverse_results(model),
+        ENGINE_DUCKDUCKGO => w.set_expanded_duckduckgo_reverse_results(model),
+        _ => {}
     }
 }
 
@@ -353,28 +383,46 @@ fn reset_expansion_action_ui(w: &MainWindow, engine: usize, has_original: bool, 
     set_reverse_loading(w, engine, false);
     set_reverse_note(w, engine, "");
     set_reverse_results(w, engine, empty_results_model());
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_image(slint::Image::default());
-        w.set_expanded_yandex_image_loaded(false);
-        w.set_expanded_yandex_has_original_url(has_original);
-    } else {
-        w.set_expanded_bing_image(slint::Image::default());
-        w.set_expanded_bing_image_loaded(false);
-        w.set_expanded_bing_has_original_url(has_original);
+    match engine {
+        ENGINE_YANDEX => {
+            w.set_expanded_yandex_image(slint::Image::default());
+            w.set_expanded_yandex_image_loaded(false);
+            w.set_expanded_yandex_has_original_url(has_original);
+        }
+        ENGINE_GOOGLE => {
+            w.set_expanded_google_image(slint::Image::default());
+            w.set_expanded_google_image_loaded(false);
+            w.set_expanded_google_has_original_url(has_original);
+        }
+        ENGINE_DUCKDUCKGO => {
+            w.set_expanded_duckduckgo_image(slint::Image::default());
+            w.set_expanded_duckduckgo_image_loaded(false);
+            w.set_expanded_duckduckgo_has_original_url(has_original);
+        }
+        _ => {}
     }
 }
 
 /// Fecha e limpa completamente a expansão de um mecanismo na interface.
 fn clear_expansion_ui(w: &MainWindow, engine: usize) {
     reset_expansion_action_ui(w, engine, false, false);
-    if engine == ENGINE_YANDEX {
-        w.set_expanded_yandex_index(-1);
-        w.set_expanded_yandex_thumbnail(slint::Image::default());
-        w.set_expanded_yandex_title("".into());
-    } else {
-        w.set_expanded_bing_index(-1);
-        w.set_expanded_bing_thumbnail(slint::Image::default());
-        w.set_expanded_bing_title("".into());
+    match engine {
+        ENGINE_YANDEX => {
+            w.set_expanded_yandex_index(-1);
+            w.set_expanded_yandex_thumbnail(slint::Image::default());
+            w.set_expanded_yandex_title("".into());
+        }
+        ENGINE_GOOGLE => {
+            w.set_expanded_google_index(-1);
+            w.set_expanded_google_thumbnail(slint::Image::default());
+            w.set_expanded_google_title("".into());
+        }
+        ENGINE_DUCKDUCKGO => {
+            w.set_expanded_duckduckgo_index(-1);
+            w.set_expanded_duckduckgo_thumbnail(slint::Image::default());
+            w.set_expanded_duckduckgo_title("".into());
+        }
+        _ => {}
     }
 }
 
@@ -382,8 +430,12 @@ fn clear_expansion_state(state: &SharedState, engine: usize) {
     let mut st = state.lock().unwrap();
     st.engines[engine].expansion = None;
     if st.last_expanded == Some(engine) {
-        st.last_expanded = if st.engines[1 - engine].expansion.is_some() {
-            Some(1 - engine)
+        st.last_expanded = if engine > 0 && st.engines[0].expansion.is_some() {
+            Some(0)
+        } else if engine < 2 && st.engines[2].expansion.is_some() {
+            Some(2)
+        } else if engine != 1 && st.engines[1].expansion.is_some() {
+            Some(1)
         } else {
             None
         };
@@ -573,24 +625,25 @@ fn start_search(weak: slint::Weak<MainWindow>, state: SharedState, query: String
         empty_results_model(),
         empty_results_model(),
     );
-    set_column_models(&w, ENGINE_BING, empty_results_model(), empty_results_model());
+    set_column_models(&w, ENGINE_GOOGLE, empty_results_model(), empty_results_model());
     set_engine_loading(&w, ENGINE_YANDEX, true);
-    set_engine_loading(&w, ENGINE_BING, true);
+    set_engine_loading(&w, ENGINE_GOOGLE, true);
     set_engine_error(&w, ENGINE_YANDEX, "");
-    set_engine_error(&w, ENGINE_BING, "");
+    set_engine_error(&w, ENGINE_GOOGLE, "");
     set_engine_count(&w, ENGINE_YANDEX, 0);
-    set_engine_count(&w, ENGINE_BING, 0);
+    set_engine_count(&w, ENGINE_GOOGLE, 0);
     set_engine_has_more(&w, ENGINE_YANDEX, false);
-    set_engine_has_more(&w, ENGINE_BING, false);
+    set_engine_has_more(&w, ENGINE_GOOGLE, false);
     reset_scroll_load_pos(&w, ENGINE_YANDEX);
-    reset_scroll_load_pos(&w, ENGINE_BING);
+    reset_scroll_load_pos(&w, ENGINE_GOOGLE);
     clear_expansion_ui(&w, ENGINE_YANDEX);
-    clear_expansion_ui(&w, ENGINE_BING);
+    clear_expansion_ui(&w, ENGINE_GOOGLE);
+    clear_expansion_ui(&w, ENGINE_DUCKDUCKGO);
 
     let jobs: Vec<(usize, u64)> = {
         let mut st = state.lock().unwrap();
         st.last_expanded = None;
-        (0..2)
+        (0..3)
             .map(|idx| {
                 let rid = next_request_id();
                 let eng = &mut st.engines[idx];
@@ -1042,7 +1095,12 @@ fn reverse_search_for_engine(
         if !supported.is_empty() {
             let responses = reverse_search_all_by_url(&supported, &url).await;
             for (engine_id, res) in responses {
-                let display = if engine_id == "yandex" { "Yandex" } else { "Bing" };
+                let display = match engine_id.as_str() {
+            "yandex" => "Yandex",
+            "google" => "Google",
+            "duckduckgo" => "DuckDuckGo",
+            _ => engine_id.as_str(),
+        };
                 match res {
                     Ok(resp) => {
                         if resp.results.is_empty() {
@@ -1263,16 +1321,20 @@ fn main() {
             {
                 let mut st = state_collapse_all.lock().unwrap();
                 st.engines[ENGINE_YANDEX].expansion = None;
-                st.engines[ENGINE_BING].expansion = None;
+                st.engines[ENGINE_GOOGLE].expansion = None;
+                st.engines[ENGINE_DUCKDUCKGO].expansion = None;
                 st.last_expanded = None;
             }
             if let Some(w) = weak_collapse_all.upgrade() {
                 clear_expansion_ui(&w, ENGINE_YANDEX);
-                clear_expansion_ui(&w, ENGINE_BING);
+                clear_expansion_ui(&w, ENGINE_GOOGLE);
+                clear_expansion_ui(&w, ENGINE_DUCKDUCKGO);
                 sync_column_models(&w, &state_collapse_all, ENGINE_YANDEX);
-                sync_column_models(&w, &state_collapse_all, ENGINE_BING);
+                sync_column_models(&w, &state_collapse_all, ENGINE_GOOGLE);
+                sync_column_models(&w, &state_collapse_all, ENGINE_DUCKDUCKGO);
                 reset_scroll_load_pos(&w, ENGINE_YANDEX);
-                reset_scroll_load_pos(&w, ENGINE_BING);
+                reset_scroll_load_pos(&w, ENGINE_GOOGLE);
+                reset_scroll_load_pos(&w, ENGINE_DUCKDUCKGO);
             }
         });
 
@@ -1289,7 +1351,7 @@ fn main() {
         let weak_dl = window.as_weak();
         let state_dl = state.clone();
         window.on_download_requested(move |engine: i32| {
-            if engine < 0 || engine > 1 {
+            if engine < 0 || engine > 2 {
                 return;
             }
             let engine_idx = engine as usize;
@@ -1299,7 +1361,7 @@ fn main() {
         let weak_fav = window.as_weak();
         let state_fav = state.clone();
         window.on_favorite_requested(move |engine: i32| {
-            if engine < 0 || engine > 1 {
+            if engine < 0 || engine > 2 {
                 return;
             }
             let engine_idx = engine as usize;
@@ -1309,7 +1371,7 @@ fn main() {
         let weak_copy = window.as_weak();
         let state_copy = state.clone();
         window.on_copy_url_requested(move |engine: i32| {
-            if engine < 0 || engine > 1 {
+            if engine < 0 || engine > 2 {
                 return;
             }
             let engine_idx = engine as usize;
@@ -1319,7 +1381,7 @@ fn main() {
         let weak_rev = window.as_weak();
         let state_rev = state.clone();
         window.on_reverse_search_requested(move |engine: i32| {
-            if engine < 0 || engine > 1 {
+            if engine < 0 || engine > 2 {
                 return;
             }
             let engine_idx = engine as usize;

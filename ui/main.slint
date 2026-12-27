@@ -14,6 +14,8 @@ export global Theme {
     in-out property <color> text-muted: #8a8a8a;
     in-out property <color> accent-yandex: #ffcc00;
     in-out property <color> accent-bing: #00a1f1;
+    in-out property <color> accent-google: #4285F4;
+    in-out property <color> accent-duckduckgo: #00ABEE;
     in-out property <color> border: #333333;
 }
 
@@ -495,18 +497,32 @@ export component MainWindow inherits Window {
     in-out property <[SearchResult]> yandex-results-after: [];
     in-out property <[SearchResult]> bing-results-before: [];
     in-out property <[SearchResult]> bing-results-after: [];
+    in-out property <[SearchResult]> google-results-before: [];
+    in-out property <[SearchResult]> google-results-after: [];
+    in-out property <[SearchResult]> duckduckgo-results-before: [];
+    in-out property <[SearchResult]> duckduckgo-results-after: [];
     in-out property <bool> yandex-loading: false;
     in-out property <bool> bing-loading: false;
+    in-out property <bool> google-loading: false;
+    in-out property <bool> duckduckgo-loading: false;
     in-out property <string> yandex-error: "";
     in-out property <string> bing-error: "";
+    in-out property <string> google-error: "";
+    in-out property <string> duckduckgo-error: "";
     in-out property <int> yandex-count: 0;
     in-out property <int> bing-count: 0;
+    in-out property <int> google-count: 0;
+    in-out property <int> duckduckgo-count: 0;
     in-out property <bool> yandex-has-more: false;
     in-out property <bool> bing-has-more: false;
+    in-out property <bool> google-has-more: false;
+    in-out property <bool> duckduckgo-has-more: false;
 
     // Controle de rolagem infinita (posição do último carregamento por coluna)
     in-out property <length> yandex-scroll-load-pos: 0px;
     in-out property <length> bing-scroll-load-pos: 0px;
+    in-out property <length> google-scroll-load-pos: 0px;
+    in-out property <length> duckduckgo-scroll-load-pos: 0px;
 
     // Filtros de pesquisa compartilhados
     // Índices das opções exibidas na barra de filtros (0 = padrão/qualquer)
@@ -519,30 +535,56 @@ export component MainWindow inherits Window {
     // Expansão inline independente por coluna
     in-out property <int> expanded-yandex-index: -1;
     in-out property <int> expanded-bing-index: -1;
+    in-out property <int> expanded-google-index: -1;
+    in-out property <int> expanded-duckduckgo-index: -1;
     in-out property <image> expanded-yandex-thumbnail;
     in-out property <image> expanded-bing-thumbnail;
+    in-out property <image> expanded-google-thumbnail;
+    in-out property <image> expanded-duckduckgo-thumbnail;
     in-out property <string> expanded-yandex-title: "";
     in-out property <string> expanded-bing-title: "";
+    in-out property <string> expanded-google-title: "";
+    in-out property <string> expanded-duckduckgo-title: "";
     in-out property <image> expanded-yandex-image;
     in-out property <image> expanded-bing-image;
+    in-out property <image> expanded-google-image;
+    in-out property <image> expanded-duckduckgo-image;
     in-out property <bool> expanded-yandex-image-loaded: false;
     in-out property <bool> expanded-bing-image-loaded: false;
+    in-out property <bool> expanded-google-image-loaded: false;
+    in-out property <bool> expanded-duckduckgo-image-loaded: false;
     in-out property <bool> expanded-yandex-image-loading: false;
     in-out property <bool> expanded-bing-image-loading: false;
+    in-out property <bool> expanded-google-image-loading: false;
+    in-out property <bool> expanded-duckduckgo-image-loading: false;
     in-out property <string> expanded-yandex-image-note: "";
     in-out property <string> expanded-bing-image-note: "";
+    in-out property <string> expanded-google-image-note: "";
+    in-out property <string> expanded-duckduckgo-image-note: "";
     in-out property <bool> expanded-yandex-favorite: false;
     in-out property <bool> expanded-bing-favorite: false;
+    in-out property <bool> expanded-google-favorite: false;
+    in-out property <bool> expanded-duckduckgo-favorite: false;
     in-out property <bool> expanded-yandex-has-original-url: false;
     in-out property <bool> expanded-bing-has-original-url: false;
+    in-out property <bool> expanded-google-has-original-url: false;
+    in-out property <bool> expanded-duckduckgo-has-original-url: false;
     in-out property <string> expanded-yandex-status: "";
     in-out property <string> expanded-bing-status: "";
+    in-out property <string> expanded-google-status: "";
+    in-out property <string> expanded-duckduckgo-status: "";
     in-out property <bool> expanded-yandex-reverse-loading: false;
     in-out property <bool> expanded-bing-reverse-loading: false;
+    in-out property <bool> expanded-google-reverse-loading: false;
+    in-out property <bool> expanded-duckduckgo-reverse-loading: false;
     in-out property <string> expanded-yandex-reverse-note: "";
     in-out property <string> expanded-bing-reverse-note: "";
+    in-out property <string> expanded-google-reverse-note: "";
+    in-out property <string> expanded-duckduckgo-reverse-note: "";
     in-out property <[SearchResult]> expanded-yandex-reverse-results: [];
     in-out property <[SearchResult]> expanded-bing-reverse-results: [];
+    in-out property <[SearchResult]> expanded-google-reverse-results: [];
+    in-out property <[SearchResult]> expanded-duckduckgo-reverse-results: [];
 
     callback search(string);
     callback filters-changed();
