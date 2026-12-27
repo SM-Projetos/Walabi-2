@@ -939,28 +939,31 @@ export component MainWindow inherits Window {
                                 background: Theme.border;
                             }
 
-                            // Duas colunas
+                            // Duas colunas com largura fixa de 50% cada
                             columns := HorizontalLayout {
                                 width: parent.width;
                                 height: parent.height - 64px - 1px - 48px - 1px;
                                 spacing: 0px;
 
-                                // Coluna Yandex
+                                // Coluna Yandex — largura fixa de 50%
                                 engine-column := Rectangle {
-                                    horizontal-stretch: 1;
+                                    width: parent.width / 2;
                                     height: parent.height;
                                     background: Theme.bg;
+                                    clip: true;
 
                                     VerticalLayout {
                                         spacing: 0px;
 
                                         header-yandex := Rectangle {
+                                            width: parent.width;
                                             height: 44px;
                                             padding-left: 16px;
                                             padding-right: 16px;
                                             background: Theme.panel;
 
                                             HorizontalLayout {
+                                                width: parent.width;
                                                 spacing: 8px;
                                                 alignment: center;
 
@@ -997,23 +1000,29 @@ export component MainWindow inherits Window {
                                         }
 
                                         Rectangle {
+                                            width: parent.width;
                                             height: 1px;
-                                            horizontal-stretch: 1;
+                                            horizontal-stretch: 0;
                                             background: Theme.border;
                                         }
 
                                         ScrollView {
-                                            horizontal-stretch: 1;
+                                            width: parent.width;
                                             vertical-stretch: 1;
                                             padding: 12px;
 
                                             scrolled => {
-                                                // Rolagem infinita: carrega mais quando chega perto do final
+                                                // Rolagem infinita com pré-carregamento:
+                                                // carrega quando o usuário rolou 70% do conteúdo,
+                                                // não só quando chega no final.
                                                 if (root.yandex-has-more && !root.yandex-loading) {
-                                                    let scroll_limit = self.visible-height - self.content-height + 300px;
-                                                    if (self.content-y <= scroll_limit && self.content-y < root.yandex-scroll-load-pos - 50px) {
-                                                        root.yandex-scroll-load-pos = self.content-y;
-                                                        root.load-more-requested(0);
+                                                    let max_scroll = self.content-height - self.visible-height;
+                                                    if (max_scroll > 0) {
+                                                        let scroll_percent = -self.content-y / max_scroll;
+                                                        if (scroll_percent > 0.70 && -self.content-y > root.yandex-scroll-load-pos + 50px) {
+                                                            root.yandex-scroll-load-pos = -self.content-y;
+                                                            root.load-more-requested(0);
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1141,22 +1150,25 @@ export component MainWindow inherits Window {
                                     background: Theme.border;
                                 }
 
-                                // Coluna Bing
+                                // Coluna Bing — largura fixa de 50%
                                 engine-column-bing := Rectangle {
-                                    horizontal-stretch: 1;
+                                    width: parent.width / 2;
                                     height: parent.height;
                                     background: Theme.bg;
+                                    clip: true;
 
                                     VerticalLayout {
                                         spacing: 0px;
 
                                         header-bing := Rectangle {
+                                            width: parent.width;
                                             height: 44px;
                                             padding-left: 16px;
                                             padding-right: 16px;
                                             background: Theme.panel;
 
                                             HorizontalLayout {
+                                                width: parent.width;
                                                 spacing: 8px;
                                                 alignment: center;
 
@@ -1193,23 +1205,28 @@ export component MainWindow inherits Window {
                                         }
 
                                         Rectangle {
+                                            width: parent.width;
                                             height: 1px;
-                                            horizontal-stretch: 1;
+                                            horizontal-stretch: 0;
                                             background: Theme.border;
                                         }
 
                                         ScrollView {
-                                            horizontal-stretch: 1;
+                                            width: parent.width;
                                             vertical-stretch: 1;
                                             padding: 12px;
 
                                             scrolled => {
-                                                // Rolagem infinita: carrega mais quando chega perto do final
+                                                // Rolagem infinita com pré-carregamento:
+                                                // carrega quando o usuário rolou 70% do conteúdo.
                                                 if (root.bing-has-more && !root.bing-loading) {
-                                                    let scroll_limit = self.visible-height - self.content-height + 300px;
-                                                    if (self.content-y <= scroll_limit && self.content-y < root.bing-scroll-load-pos - 50px) {
-                                                        root.bing-scroll-load-pos = self.content-y;
-                                                        root.load-more-requested(1);
+                                                    let max_scroll = self.content-height - self.visible-height;
+                                                    if (max_scroll > 0) {
+                                                        let scroll_percent = -self.content-y / max_scroll;
+                                                        if (scroll_percent > 0.70 && -self.content-y > root.bing-scroll-load-pos + 50px) {
+                                                            root.bing-scroll-load-pos = -self.content-y;
+                                                            root.load-more-requested(1);
+                                                        }
                                                     }
                                                 }
                                             }
