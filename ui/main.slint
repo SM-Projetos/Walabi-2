@@ -504,6 +504,10 @@ export component MainWindow inherits Window {
     in-out property <bool> yandex-has-more: false;
     in-out property <bool> bing-has-more: false;
 
+    // Controle de rolagem infinita (posição do último carregamento por coluna)
+    in-out property <length> yandex-scroll-load-pos: 0px;
+    in-out property <length> bing-scroll-load-pos: 0px;
+
     // Filtros de pesquisa compartilhados
     // Índices das opções exibidas na barra de filtros (0 = padrão/qualquer)
     in-out property <int> filter-size-index: 0;
@@ -1003,6 +1007,17 @@ export component MainWindow inherits Window {
                                             vertical-stretch: 1;
                                             padding: 12px;
 
+                                            scrolled => {
+                                                // Rolagem infinita: carrega mais quando chega perto do final
+                                                if (root.yandex-has-more && !root.yandex-loading) {
+                                                    let scroll_limit = self.visible-height - self.content-height + 300px;
+                                                    if (self.content-y <= scroll_limit && self.content-y < root.yandex-scroll-load-pos - 50px) {
+                                                        root.yandex-scroll-load-pos = self.content-y;
+                                                        root.load-more-requested(0);
+                                                    }
+                                                }
+                                            }
+
                                             VerticalLayout {
                                                 spacing: 12px;
 
@@ -1187,6 +1202,17 @@ export component MainWindow inherits Window {
                                             horizontal-stretch: 1;
                                             vertical-stretch: 1;
                                             padding: 12px;
+
+                                            scrolled => {
+                                                // Rolagem infinita: carrega mais quando chega perto do final
+                                                if (root.bing-has-more && !root.bing-loading) {
+                                                    let scroll_limit = self.visible-height - self.content-height + 300px;
+                                                    if (self.content-y <= scroll_limit && self.content-y < root.bing-scroll-load-pos - 50px) {
+                                                        root.bing-scroll-load-pos = self.content-y;
+                                                        root.load-more-requested(1);
+                                                    }
+                                                }
+                                            }
 
                                             VerticalLayout {
                                                 spacing: 12px;

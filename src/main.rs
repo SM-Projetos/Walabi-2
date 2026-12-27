@@ -204,6 +204,17 @@ fn set_engine_has_more(w: &MainWindow, engine: usize, has_more: bool) {
     }
 }
 
+/// Reseta a posição de controle de rolagem infinita de um mecanismo.
+fn reset_scroll_load_pos(w: &MainWindow, engine: usize) {
+    if engine == ENGINE_YANDEX {
+        w.set_yandex_scroll_load_pos(0.0);
+    } else {
+        w.set_bing_scroll_load_pos(0.0);
+    }
+}
+
+
+
 fn set_column_models(
     w: &MainWindow,
     engine: usize,
@@ -571,6 +582,8 @@ fn start_search(weak: slint::Weak<MainWindow>, state: SharedState, query: String
     set_engine_count(&w, ENGINE_BING, 0);
     set_engine_has_more(&w, ENGINE_YANDEX, false);
     set_engine_has_more(&w, ENGINE_BING, false);
+    reset_scroll_load_pos(&w, ENGINE_YANDEX);
+    reset_scroll_load_pos(&w, ENGINE_BING);
     clear_expansion_ui(&w, ENGINE_YANDEX);
     clear_expansion_ui(&w, ENGINE_BING);
 
@@ -1181,6 +1194,7 @@ fn main() {
             );
             reset_expansion_action_ui(&w, engine_idx, has_original, favorite);
             sync_column_models(&w, &state_expand, engine_idx);
+            reset_scroll_load_pos(&w, engine_idx);
             drop(w);
 
             if !has_original {
@@ -1239,6 +1253,7 @@ fn main() {
             if let Some(w) = weak_collapse.upgrade() {
                 clear_expansion_ui(&w, engine_idx);
                 sync_column_models(&w, &state_collapse, engine_idx);
+                reset_scroll_load_pos(&w, engine_idx);
             }
         });
 
@@ -1256,6 +1271,8 @@ fn main() {
                 clear_expansion_ui(&w, ENGINE_BING);
                 sync_column_models(&w, &state_collapse_all, ENGINE_YANDEX);
                 sync_column_models(&w, &state_collapse_all, ENGINE_BING);
+                reset_scroll_load_pos(&w, ENGINE_YANDEX);
+                reset_scroll_load_pos(&w, ENGINE_BING);
             }
         });
 
