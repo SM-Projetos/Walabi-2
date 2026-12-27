@@ -93,6 +93,9 @@ impl YandexEngine {
             url.push_str(&format!("&type={}", urlencoding::encode(t)));
         }
         if let Some(safe) = &filters.safe_search {
+            // Yandex Images: family=yes ativa o filtro familiar (SafeSearch).
+            // Não há distinção técnica entre moderado e estrito via HTTP puro;
+            // ambos enviam family=yes. Apenas "off" omite o parâmetro.
             if safe != "off" {
                 url.push_str("&family=yes");
             }
@@ -372,7 +375,11 @@ impl BingEngine {
             url.push_str(&format!("&qft={}", urlencoding::encode(&qft)));
         }
         if let Some(safe) = &filters.safe_search {
-            let adlt = if safe == "off" { "off" } else { "strict" };
+            let adlt = match safe.as_str() {
+                "off" => "off",
+                "moderate" => "moderate",
+                _ => "strict",
+            };
             url.push_str(&format!("&adlt={}", adlt));
         }
         url
@@ -568,6 +575,28 @@ mod tests {
         };
         let url = engine.build_search_url("gato", 0, &filters);
         assert!(url.contains("adlt=off"), "url={url}");
+    }
+
+    #[test]
+    fn yandex_url_safe_search_moderate_adds_family() {
+        let engine = YandexEngine::new().unwrap();
+        let filters = SearchFilters {
+            safe_search: Some("moderate".into()),
+            ..Default::default()
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(url.contains("family=yes"), "url={url}");
+    }
+
+    #[test]
+    fn bing_url_safe_search_moderate_uses_adlt_moderate() {
+        let engine = BingEngine::new().unwrap();
+        let filters = SearchFilters {
+            safe_search: Some("moderate".into()),
+            ..Default::default()
+        };
+        let url = engine.build_search_url("gato", 0, &filters);
+        assert!(url.contains("adlt=moderate"), "url={url}");
     }
 
     #[test]
